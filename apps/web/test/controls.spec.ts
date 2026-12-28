@@ -213,6 +213,8 @@ describe('createControls', () => {
 
   it('walks a small step for a tap, however short, and goes on while the key is held', () => {
     const tap = { type: 'move', direction: -1, distance: 2 };
+    controls.sync(createState('other'), []);
+    controls.sync(createState('me', { facing: -1 }), []);
     controls.press('left');
     controls.release('left');
     controls.update(16, 0);
@@ -231,6 +233,23 @@ describe('createControls', () => {
     expect(sent).toHaveLength(2);
     controls.update(16, 20);
     expect(sent.at(-1)).toEqual({ ...tap, distance: 6 });
+  });
+
+  it('only turns around for a tap to the other side, and walks once the key is held', () => {
+    controls.press('left');
+    controls.update(16, 0);
+    // The answer has no walk in it.
+    controls.sync(createState('me', { facing: -1 }), []);
+    controls.update(100, 0);
+    expect(sent).toEqual([{ type: 'move', direction: -1, distance: 0 }]);
+    controls.update(50, 0);
+    expect(sent.at(-1)).toEqual({ type: 'move', direction: -1, distance: 6 });
+  });
+
+  it('keeps looking where the keys say when an older state comes in', () => {
+    controls.press('left');
+    controls.sync(createState('me'), []);
+    expect(controls.getAim()?.facing).toBe(-1);
   });
 
   it('shoots after walking, even with the walking key still down', () => {

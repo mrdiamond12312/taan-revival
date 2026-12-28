@@ -324,6 +324,18 @@ describe('shooting', () => {
 describe('walking', () => {
   const walk = (distance: number): TMatchAction => ({ type: 'move', direction: 1, distance });
 
+  it('only turns around without a distance, even without stamina', () => {
+    const terrain = createTerrain();
+    const { state } = play(startMatch(terrain, 1, 2), terrain, walk(1000));
+    const [before] = state.characters.filter(({ id }) => id === 'p0');
+    const turned = play(state, terrain, { type: 'move', direction: -1, distance: 0 });
+    expect(turned.events).toEqual([]);
+    expect(turned.state.characters.find(({ id }) => id === 'p0')).toEqual({
+      ...before,
+      facing: -1,
+    });
+  });
+
   it('keeps the turn, and stops when the stamina is gone', () => {
     const terrain = createTerrain();
     const { state } = play(startMatch(terrain, 1, 2), terrain, walk(100));
@@ -465,7 +477,6 @@ describe('the end', () => {
 });
 
 it.each<TMatchAction>([
-  { type: 'move', direction: 1, distance: 0 },
   { type: 'move', direction: 1, distance: -5 },
   { type: 'move', direction: 1, distance: NaN },
   { type: 'move', direction: 1, distance: Infinity },

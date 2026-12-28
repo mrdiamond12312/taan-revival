@@ -6,7 +6,6 @@ import {
   type TMatchAction,
   type TMatchEvent,
   type TMatchState,
-  WALK_SPEED,
   WEAPONS,
 } from '@taan/game';
 
@@ -38,15 +37,17 @@ const STEADY_TIME = 2065;
 const CHARGE_RUSH = 0.158;
 /** Milliseconds to full power, and as many back to none, where the turn is lost. */
 const CHARGE_TIME = 3200;
-/** What a tap does: pixels and degrees. A key that stays down goes on walking after the delay. */
+/**
+ * What a tap does: pixels and degrees. To the other side it only turns the character around. A key
+ * that stays down goes on walking after the delay.
+ */
 const TAP_STEP = 2;
 const TAP_ANGLE = 1;
 const HOLD_DELAY = 150;
 /** Pixels per message: short enough to stop at once after the key is released. */
 const WALK_STEP = 6;
-/** Milliseconds to ask for the next step before the last one ends, besides the server's answer. */
+/** Milliseconds to ask for the next step before the last one ends. */
 const WALK_LOOKAHEAD = 30;
-const MAX_LATENCY = 200;
 
 /** Elevation is above the horizon, whichever way the character looks. */
 export const toAngle = (elevation: number, facing: TCharacter['facing']) =>
@@ -86,11 +87,10 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
   let turn: number | undefined;
   /** What came since a new turn of one's own, until the screen shows it. */
   const unsettled: { state: TMatchState; events: TMatchEvent[] }[] = [];
-  /** How long the server takes to answer. */
-  let waited = 0;
-  let latency = 0;
   /** A tap that has not been walked yet, even when the key is up again. */
   let tapped: TCharacter['facing'] | undefined;
+  /** That tap is to the other side. */
+  let isTurning = false;
 
   const isRepeating = (control: TControl) => (held.get(control) ?? 0) > HOLD_DELAY;
   const getAngle = () => toAngle(Math.round(elevation) + slope * facing, facing);
@@ -114,7 +114,6 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
   };
   const send = (action: TMatchAction) => {
     isWaiting = true;
-    waited = 0;
     act(action);
   };
   const cancel = () => {
@@ -135,10 +134,11 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
       held.delete('left');
       held.delete('right');
     }
-    if (isWaiting) latency = Math.min(MAX_LATENCY, waited);
     isWaiting = false;
     character = isMine ? active : undefined;
-    if (character) ({ facing, slope } = character);
+    if (character) ({ slope } = character);
+    // Within a turn the keys know it before the server does.
+    if (character && !isSameTurn) ({ facing } = character);
     const own = state.characters.find(({ id }) => id === playerId);
     isGhost = Boolean(own?.ghost);
     canGive = canGiveItems(own, active);
@@ -176,9 +176,11 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
       // While a shot is charged only its angle can still be changed.
       if (held.has('fire') && control !== 'up' && control !== 'down') return;
       held.set(control, 0);
-      if (control === 'left') tapped = -1;
-      if (control === 'right') tapped = 1;
-      facing = tapped ?? facing;
+      if (control === 'left' || control === 'right') {
+        tapped = control === 'left' ? -1 : 1;
+        isTurning = tapped !== facing;
+        facing = tapped;
+      }
       if (control === 'up') elevation += TAP_ANGLE;
       if (control === 'down') elevation -= TAP_ANGLE;
       clampElevation();
@@ -212,7 +214,6 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
     },
     /** `playbackLeft` is how long until the screen shows the newest state. */
     update: (elapsed: number, playbackLeft: number) => {
-      waited += elapsed;
       if (!character || (held.size === 0 && !tapped)) return;
       for (const [control, time] of held) held.set(control, time + elapsed);
       // The tap was the first degree.
@@ -232,15 +233,15 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
         }
       }
       const direction = tapped ?? Number(isRepeating('right')) - Number(isRepeating('left'));
-      const lookahead = latency + WALK_LOOKAHEAD;
       // Whoever wants to shoot stops walking, even with the other key still down.
-      const canWalk =
-        !isWaiting && !held.has('fire') && playbackLeft <= lookahead && character.stamina > 0;
-      if (canWalk && (direction === 1 || direction === -1)) {
+      const canMove = !isWaiting && !held.has('fire') && playbackLeft <= WALK_LOOKAHEAD;
+      if (canMove && tapped && isTurning) {
+        // Not waited for: the answer has no walk in it, which would let go of the key.
+        act({ type: 'move', direction: tapped, distance: 0 });
+        tapped = undefined;
+      } else if (canMove && character.stamina > 0 && (direction === 1 || direction === -1)) {
         facing = direction;
-        // No shorter than the wait for the next one, or walking would stutter.
-        const step = Math.max(WALK_STEP, Math.ceil((lookahead * WALK_SPEED) / 1000));
-        const distance = Math.min(tapped ? TAP_STEP : step, character.stamina);
+        const distance = Math.min(tapped ? TAP_STEP : WALK_STEP, character.stamina);
         tapped = undefined;
         send({ type: 'move', direction, distance });
       }

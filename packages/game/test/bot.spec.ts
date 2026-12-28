@@ -41,6 +41,29 @@ describe('chooseBotAction', () => {
     expect(current.characters.find(({ id }) => id === botId)?.health).toBe(1000);
   });
 
+  it('climbs to the flat top of a cliff when it leans too far back below it', () => {
+    const { terrain, state } = start({ weaponId: 'boomerang' });
+    // Up to the right, flat for a few pixels, and then a drop.
+    const top = { from: 610, to: 624, y: GROUND - 100 };
+    for (let x = 400; x < top.to; x++) {
+      const y = top.y + Math.round(Math.max(0, top.from - x) * 0.4);
+      for (let row = y; row < GROUND; row++) {
+        terrain.cells[row * terrain.width + x] = TERRAIN.DESTRUCTIBLE;
+      }
+    }
+    let current: TMatchState = {
+      ...state,
+      wind: -5,
+      characters: state.characters.map((c) =>
+        c.id === 'p0' ? { ...c, x: 602, y: top.y + 3, slope: 20 } : { ...c, x: 2140, facing: -1 },
+      ),
+    };
+    const actions = chooseBotTurn(current, terrain, 'nightmare', steady);
+    for (const action of actions) current = expectOk(applyAction(current, terrain, action)).state;
+    expect(actions[0]).toMatchObject({ type: 'move', direction: 1 });
+    expect(damaged(current, 'p0')).toHaveLength(1);
+  }, 30_000);
+
   it.each(['cannon', 'gun', 'gravitydagger'])(
     'digs its way out of a pit with the %s',
     (weaponId) => {

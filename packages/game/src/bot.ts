@@ -47,7 +47,7 @@ type TSkill = {
   angles: number;
   /** A shot that lands farther from an enemy than this makes it look for a better place. */
   near: number;
-  /** How far it thinks of walking, in pixels. */
+  /** How far it thinks of walking, in pixels. Short steps reach the flat top of a cliff without falling off. */
   walks: number[];
   /** The chance to use an item before a shot, and how many it uses at most. */
   itemChance: number;
@@ -129,7 +129,7 @@ const SKILLS: Record<TBotLevel, Omit<TSkill, 'getTimeSpent'>> = {
     isLearning: false,
     angles: 8,
     near: 20,
-    walks: [25, 50, 80, 120, 170, 230, 300],
+    walks: [8, 16, 25, 50, 80, 120, 170, 230, 300],
     itemChance: 1,
     items: 3,
     boxWorth: 40,
@@ -147,7 +147,7 @@ const SKILLS: Record<TBotLevel, Omit<TSkill, 'getTimeSpent'>> = {
     isLearning: false,
     angles: 14,
     near: 10,
-    walks: [25, 50, 80, 120, 170, 230, 300],
+    walks: [8, 16, 25, 50, 80, 120, 170, 230, 300],
     itemChance: 1,
     items: 3,
     boxWorth: 40,
@@ -267,6 +267,8 @@ type TAimOptions = {
   care?: 'rough' | 'plain' | 'fine';
   /** Not for a special shot that would miss. */
   willUseSpecial?: boolean;
+  /** Only to compare places, never for a shot it fires: follows a boomerang in larger steps. */
+  isGuess?: boolean;
   /** Whose angle it would rather keep. */
   last?: TBotShot | undefined;
 };
@@ -278,7 +280,7 @@ const aim = (
   bot: TCharacter,
   skill: TSkill,
   trait: TBotTrait | undefined,
-  { care: wantedCare = 'plain', willUseSpecial = true, last }: TAimOptions = {},
+  { care: wantedCare = 'plain', willUseSpecial = true, isGuess = false, last }: TAimOptions = {},
 ) => {
   const care = skill.getTimeSpent() < (wantedCare === 'fine' ? HURRY : 1) ? wantedCare : 'rough';
   const isRough = care === 'rough';
@@ -384,7 +386,8 @@ const aim = (
   };
   const consider = (facing: 1 | -1, elevation: number, power: number) => {
     const angle = toAngle(elevation, facing);
-    const point = guessLanding(state, terrain, { ...bot, facing }, weapon, shot, { angle, power });
+    const shooter = { ...bot, facing };
+    const point = guessLanding(state, terrain, shooter, weapon, shot, { angle, power }, isGuess);
     if (!point) return;
     if (needsBox && point.boxes > 0) {
       const isSafe = !point.isHit || friends.every((c) => distanceToBody(point, c) > danger);
@@ -527,7 +530,8 @@ const findWalk = (
   // The nearest first, until one is good enough. A way that ends in a hole is not tried further.
   const open = new Set<1 | -1>([1, -1]);
   for (const distance of skill.walks.filter((walk) => walk <= bot.stamina)) {
-    if (skill.getTimeSpent() >= (missHere < Infinity ? HURRY : 1)) break;
+    // There is no shot to save time for when nothing can be hit from here.
+    if (skill.getTimeSpent() >= (missHere <= HARMLESS ? HURRY : 1)) break;
     for (const direction of [...open]) {
       const walk: TMatchAction = { type: 'move', direction, distance };
       // Walking never changes the terrain, so it can be tried out.
@@ -546,7 +550,8 @@ const findWalk = (
       }
       if (footing > 0 && getFooting(tried.state, terrain, there, skill) < footing) continue;
       const miss =
-        aim(tried.state, terrain, there, skill, trait, { care: 'rough' })?.miss ?? Infinity;
+        aim(tried.state, terrain, there, skill, trait, { care: 'rough', isGuess: true })?.miss ??
+        Infinity;
       if (miss < (best?.miss ?? missHere - WORTH_WALKING)) best = { walk, miss };
     }
     if (best && best.miss <= skill.near) return best.walk;
@@ -687,8 +692,8 @@ const findSpace = (
   walks.sort((a, b) => b.saved - a.saved || a.walk.distance - b.walk.distance);
   return walks.slice(0, isSlow(bot.weaponId) ? 1 : 3).find(({ there, after }) => {
     const miss =
-      aim(after, terrain, there, { ...skill, ...GLANCE }, trait, { care: 'rough' })?.miss ??
-      Infinity;
+      aim(after, terrain, there, { ...skill, ...GLANCE }, trait, { care: 'rough', isGuess: true })
+        ?.miss ?? Infinity;
     return miss <= Math.max(skill.near, missHere) + WORTH_WALKING;
   })?.walk;
 };
@@ -721,8 +726,8 @@ const findFirmGround = (
   const withShot = walks.slice(0, isSlow(bot.weaponId) ? 1 : 3).find(({ there, after }) => {
     if (skill.getTimeSpent() >= 1) return false;
     const miss =
-      aim(after, terrain, there, { ...skill, ...GLANCE }, trait, { care: 'rough' })?.miss ??
-      Infinity;
+      aim(after, terrain, there, { ...skill, ...GLANCE }, trait, { care: 'rough', isGuess: true })
+        ?.miss ?? Infinity;
     return miss <= Math.max(skill.near, missHere) + WORTH_WALKING;
   });
   return (withShot ?? (footing <= 1 ? walks[0] : undefined))?.walk;
@@ -919,6 +924,11 @@ export const chooseBotAction = (
   const isGlance = hasMore && getTimeSpent() > 0;
   let best = aim(state, terrain, bot, skill, trait, { last, care: isGlance ? 'rough' : 'plain' });
   const isHurried = () => getTimeSpent() >= HURRY;
+  // A closer look rarely helps a shot this far off, and leaves no time to look for a better place.
+  if (level !== 'easy' && best && best.miss > HARMLESS && !isInPit(state, terrain, bot)) {
+    const walk = findWalk(state, terrain, bot, skill, trait, best.miss);
+    if (walk) return walk;
+  }
   if (level !== 'easy' && (!best || (best.miss > skill.near && !isHurried()))) {
     best = aim(state, terrain, bot, skill, trait, { care: 'fine', last });
   }

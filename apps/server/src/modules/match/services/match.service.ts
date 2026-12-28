@@ -353,7 +353,7 @@ export class MatchService implements OnModuleDestroy {
       }
     }
     const { held } = match;
-    // Whoever walks waits for each step before the next one.
+    // Whoever walks has shown each step already, and compares it with the answer.
     this.publish(roomId, match, { state, version, events }, held && { to: held.walkerId });
     if (!held) return;
     held.events = append(held.events, events);

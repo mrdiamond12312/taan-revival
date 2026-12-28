@@ -68,10 +68,10 @@ export const applyAction = (
   switch (action.type) {
     case 'move': {
       if (![-1, 1].includes(action.direction)) return reject('Invalid direction');
-      if (!Number.isFinite(action.distance) || action.distance <= 0) {
+      if (!Number.isFinite(action.distance) || action.distance < 0) {
         return reject('Invalid distance');
       }
-      if (active.stamina <= 0) return reject('No stamina left');
+      if (action.distance > 0 && active.stamina <= 0) return reject('No stamina left');
       walk(terrain, active, action.direction, action.distance, events);
       if (active.health === 0) active.isSuicide = true;
       return settle(state, next, terrain, events, active.health === 0);

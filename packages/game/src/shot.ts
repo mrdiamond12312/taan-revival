@@ -448,6 +448,8 @@ export const guessLanding = (
   weapon: TWeapon,
   shot: TShot,
   { angle, power }: { angle: number; power: number },
+  /** Good enough to compare places, not to fire: a boomerang may cut a corner. */
+  isGuess = false,
 ): (TPoint & { isHit: boolean; boxes: number; share: number; clearance: number }) | undefined => {
   const enemies = state.characters.filter((c) => isAlive(c) && c.team !== shooter.team);
   // Only this one: a volley may have twenty more.
@@ -458,7 +460,7 @@ export const guessLanding = (
     missile &&
     fly(state, terrain, missile, new Map(), {
       // One that turns back has to pass close by corners.
-      step: weapon.curl ? 1 : GUESS_STEP,
+      step: weapon.curl && !isGuess ? 1 : GUESS_STEP,
     });
   if (!flight) return undefined;
   const { caught, isHit, blast } = flight;

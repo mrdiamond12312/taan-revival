@@ -63,6 +63,8 @@ export const createGround = (
 
   return {
     dig,
+    /** With the holes that show by now. */
+    getTerrain: () => current,
     /** How someone who stands there leans, with the holes that show by now. */
     getSlope: ({ x, y }: TPoint) => findSlope(current, { x: Math.round(x), y: Math.round(y) }),
     /** Makes the ground show exactly these craters. */

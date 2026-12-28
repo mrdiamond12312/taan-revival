@@ -806,6 +806,7 @@ export const createMatchScene = async ({
 
   return {
     root: view.root,
+    getTerrain: () => ground?.getTerrain(),
     /** Plays the events back, after whatever is still playing, then shows the state. */
     play: (update: TMatchUpdate) => {
       // Nothing has been settled yet, but the intro has to show them.

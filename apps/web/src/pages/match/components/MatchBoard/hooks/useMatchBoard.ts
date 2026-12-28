@@ -13,6 +13,7 @@ import {
   createMatchScene,
   type TRosterPlayer,
 } from '@/pages/match/components/MatchBoard/helpers/createMatchScene';
+import { createPrediction } from '@/pages/match/components/MatchBoard/helpers/createPrediction';
 import { createSounds } from '@/pages/match/components/MatchBoard/helpers/createSounds';
 import { joinProgress } from '@/pages/match/components/MatchBoard/helpers/watch-loading';
 import { sendCharge, sendLoaded, sendProgress } from '@/services/match/api-services';
@@ -86,11 +87,17 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
       const controls = createControls({
         playerId,
         act: (action) => {
-          act(action, {
-            onError: () => {
-              controls.fail();
-            },
-          });
+          const predicted = action.type === 'move' ? prediction.predict(action) : undefined;
+          if (!predicted || predicted.isChange) {
+            act(action, {
+              onError: () => {
+                const actual = prediction.reject();
+                if (actual) play(actual);
+                controls.fail();
+              },
+            });
+          }
+          if (predicted) play(predicted.update);
         },
         onCharge: sendCharge,
       });
@@ -136,6 +143,11 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
           viewRef.current?.setAttribute('y', String(y));
         },
       });
+      const prediction = createPrediction(playerId, scene.getTerrain);
+      const play = (next: TMatchUpdate) => {
+        controls.sync(next.state, next.events);
+        scene.play(next);
+      };
       await sounds.loaded;
       return {
         ...scene,
@@ -143,8 +155,8 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
         setVolumes: sounds.setVolumes,
         finish: sounds.finish,
         play: (next: TMatchUpdate) => {
-          controls.sync(next.state, next.events);
-          scene.play(next);
+          const news = prediction.receive(next);
+          if (news) play(news);
         },
         destroy: () => {
           sounds.destroy();

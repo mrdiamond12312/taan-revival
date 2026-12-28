@@ -148,6 +148,7 @@ export type TMatchState = {
 };
 
 export type TMatchAction =
+  /** Without any distance it only turns around. */
   | { type: 'move'; direction: -1 | 1; distance: number }
   /**
    * Angle in degrees, 0 to the right, 90 straight up, 180 to the left, as far as the weapon and
