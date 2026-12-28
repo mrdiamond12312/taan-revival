@@ -1,16 +1,15 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { deflateSync } from 'node:zlib';
 
 import { TERRAIN } from '@taan/game';
 import sharp from 'sharp';
 
+import { DATA, readArchive } from './client-files';
 import { decodeDds } from './dds-image';
-import { readJmdArchive } from './jmd-archive';
 import { parseMapScene, type TParsedMap } from './map-scene';
 
 const OUTPUT = resolve(import.meta.dirname, '../../../apps/web/public/assets/maps');
-const DEFAULT_CLIENT = resolve(import.meta.dirname, '../../../..');
 
 const MAPS_AT_ONCE = 4;
 
@@ -39,9 +38,8 @@ const writeTerrain = async ({ scene, terrain }: TParsedMap, folder: string): Pro
   await writeFile(join(folder, 'terrain.bin'), deflateSync(cells));
 };
 
-const convertMap = async (archivePath: string): Promise<string | undefined> => {
-  const id = basename(archivePath, '.jmd');
-  const files = readJmdArchive(await readFile(archivePath), id);
+const convertMap = async (id: string): Promise<string | undefined> => {
+  const files = await readArchive(`map/${id}`);
   const sceneFile = files.get('map.0m');
   if (!sceneFile) return undefined;
 
@@ -91,14 +89,14 @@ const convertMap = async (archivePath: string): Promise<string | undefined> => {
   return id;
 };
 
-const mapsFolder = join(resolve(process.argv[2] ?? DEFAULT_CLIENT), 'Data/map');
-const archives = (await readdir(mapsFolder)).filter((file) => file.endsWith('.jmd')).sort();
+const archives = (await readdir(join(DATA, 'map')))
+  .filter((file) => file.endsWith('.list'))
+  .sort()
+  .map((file) => basename(file, '.list'));
 const ids: string[] = [];
 for (let start = 0; start < archives.length; start += MAPS_AT_ONCE) {
   const batch = archives.slice(start, start + MAPS_AT_ONCE);
-  const converted = await Promise.all(
-    batch.map((archive) => convertMap(join(mapsFolder, archive))),
-  );
+  const converted = await Promise.all(batch.map(convertMap));
   ids.push(...converted.filter((id) => id !== undefined));
 }
 await writeFile(join(OUTPUT, 'index.json'), JSON.stringify(ids));

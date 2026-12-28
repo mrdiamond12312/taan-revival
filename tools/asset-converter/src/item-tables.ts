@@ -1,7 +1,5 @@
 import type { TAbilityRange, TBingoCard, TDye, TGoods } from '@taan/game';
 
-import { readDataTable } from './data-table';
-
 /*
  * What can be worn, from `DataSub/data00.0m`, what the shop asks for it, from `data01.0m`, and the
  * dyes, from `data04.0m`. Their layout is as the documentation of
@@ -78,9 +76,8 @@ const skipTree = (reader: RecordReader): void => {
   });
 };
 
-export const readItems = (file: Buffer): TItem[] => {
-  const reader = new RecordReader(readDataTable(file));
-  const { records } = reader;
+export const readItems = (records: Buffer): TItem[] => {
+  const reader = new RecordReader(records);
   // The classes of items differ only in what comes last.
   const isOver = () =>
     reader.position === records.length ||
@@ -144,8 +141,8 @@ export const readItems = (file: Buffer): TItem[] => {
 };
 
 /** What the abilities are called, by number, with where their value goes: from `data08.0m`. */
-export const readAbilityTexts = (file: Buffer): Record<string, string> => {
-  const reader = new RecordReader(readDataTable(file));
+export const readAbilityTexts = (records: Buffer): Record<string, string> => {
+  const reader = new RecordReader(records);
   const texts = reader.list(() => {
     // Its key, and what kind of object it is.
     reader.skip(9);
@@ -157,8 +154,8 @@ export const readAbilityTexts = (file: Buffer): Record<string, string> => {
 };
 
 /** The dyes, each with the name of its palette. */
-export const readDyes = (file: Buffer): TDye[] => {
-  const reader = new RecordReader(readDataTable(file));
+export const readDyes = (records: Buffer): TDye[] => {
+  const reader = new RecordReader(records);
   const dyes = reader.list(() => {
     const id = reader.short();
     // Its place among those of its kind.
@@ -191,8 +188,8 @@ export type TOffer = TStock & {
 
 const BADGES = [undefined, 'new', 'hot'] as const;
 
-export const readShop = (file: Buffer): TOffer[] => {
-  const reader = new RecordReader(readDataTable(file));
+export const readShop = (records: Buffer): TOffer[] => {
+  const reader = new RecordReader(records);
   const stocks = new Map<number, TStock>();
   const offers: { stock: number; offer: Omit<TOffer, keyof TStock> }[] = [];
   const readStock = (id: number): void => {
@@ -244,9 +241,9 @@ const ITEM_REWARD = 1;
 
 /** The bingo cards, from `data09.0m`, without what only the shop knows of them. */
 export const readBingoCards = (
-  file: Buffer,
+  records: Buffer,
 ): (Omit<TBingoCard, keyof TGoods | 'about'> & Pick<TGoods, 'id' | 'name'> & { art: string })[] => {
-  const reader = new RecordReader(readDataTable(file));
+  const reader = new RecordReader(records);
   const readNew = <T>(read: () => T): T => {
     let made: T | undefined;
     reader.object(() => {

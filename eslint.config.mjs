@@ -23,7 +23,7 @@ const importOrder = [
 const absoluteImports = (rootDir) => ['error', { allowSameFolder: true, rootDir, prefix: '@' }];
 
 export default defineConfig(
-  globalIgnores(['**/dist', '**/coverage', 'apps/web/public']),
+  globalIgnores(['**/dist', '**/coverage', 'apps/web/public', 'tools/jmd-unpack/unpacked']),
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     plugins: { 'import-x': importX, 'no-relative-import-paths': noRelativeImportPaths },

@@ -49,6 +49,19 @@ docker compose pull && docker compose up -d --no-build
 
 It listens on 127.0.0.1:8088 only. Signing in needs https, so put a proxy with a certificate in front.
 
+### On every push to main
+
+`.github/workflows/deploy.yml` checks and tests the code, then builds both images, pushes them and updates the server. Pushes that change only `.md` files are left out. New converted art is not in Git, so copy it to the server by hand, and `art.js` last: browsers keep the art for good under the version in it.
+
+The server needs the folder `~/taan` with the art and `.env` as above. The repository needs these secrets, under Settings > Secrets and variables > Actions:
+
+| Secret | Value |
+| --- | --- |
+| `VPS` | `user@address` of the server |
+| `VPS_SSH_KEY` | A private key made for this only, without a passphrase; its public half goes in `~/.ssh/authorized_keys` on the server |
+| `VPS_KNOWN_HOSTS` | What `ssh-keyscan -t ed25519 ADDRESS` prints |
+| `DOCKERHUB_TOKEN` | A Docker Hub access token that can read and write |
+
 ## Develop
 
 Copy `apps/server/.env.example` to `apps/server/.env`, with the password from `.env` in `DATABASE_URL`. Then run each of these in its own terminal and open http://localhost:3000:
@@ -59,13 +72,13 @@ npm run dev:server
 npm run dev:web
 ```
 
-The client is in `apps/web`, the server in `apps/server`, the rules both share in `packages/game`, and what converts the art in `tools/asset-converter`. `npm run lint`, `npm test` and `npm run build` must all pass.
+The client is in `apps/web`, the server in `apps/server`, the rules both share in `packages/game`, and what converts the art in `tools/asset-converter`, which starts `tools/jmd-unpack` to unpack the client. `npm run lint`, `npm test` and `npm run build` must all pass.
 
 ## Licence
 
 Copyright (c) 2026 Hoàng Kim Cương. The source is public, but it is not for making money:
 
-- Everything except `tools/asset-converter` is under the [PolyForm Noncommercial License 1.0.0](LICENSE). Use, change and share it for any noncommercial purpose. Commercial use needs the author's written permission.
-- `tools/asset-converter` is under [GPL-3.0](tools/asset-converter/LICENSE), because its archive reader is ported from [JMDReader](https://github.com/xpoi5010/JMDReader).
+- Everything except `tools/jmd-unpack` is under the [PolyForm Noncommercial License 1.0.0](LICENSE). Use, change and share it for any noncommercial purpose. Commercial use needs the author's written permission.
+- `tools/jmd-unpack`, a separate program that unpacks the client's files, is under [GPL-3.0](tools/jmd-unpack/LICENSE), because it is ported from [JMDReader](https://github.com/xpoi5010/JMDReader).
 
 The original art, music and name belong to their owners and are not covered by either licence.

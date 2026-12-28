@@ -9,6 +9,7 @@ coverage
 
 # Converted from the original client. Never commit: they belong to their owners.
 apps/web/public/assets
+tools/jmd-unpack/unpacked
 graphify-out
 refs
 

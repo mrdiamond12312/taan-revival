@@ -6,6 +6,7 @@ COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/game/package.json packages/game/
 COPY tools/asset-converter/package.json tools/asset-converter/
+COPY tools/jmd-unpack/package.json tools/jmd-unpack/
 RUN npm ci --ignore-scripts -w @taan/web --include-workspace-root
 COPY tsconfig.base.json ./
 COPY packages/game packages/game

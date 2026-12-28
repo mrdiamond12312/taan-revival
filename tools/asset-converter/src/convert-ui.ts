@@ -1,18 +1,16 @@
-import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { basename, extname, join, resolve } from 'node:path';
 
 import { collectQuads, type TSceneNode } from '@taan/game';
 import sharp from 'sharp';
 
+import { readArchive, type TFiles } from './client-files';
 import { decodeDds, type TImage } from './dds-image';
-import { readJmdArchive } from './jmd-archive';
 import { parseScene } from './scene-file';
 import { renderQuads } from './scene-renderer';
 import { parseButton, parseDigits } from './ui-layout';
 
 const OUTPUT = resolve(import.meta.dirname, '../../../apps/web/public/assets/ui');
-const DEFAULT_CLIENT = resolve(import.meta.dirname, '../../../..');
-const DATA = join(resolve(process.argv[2] ?? DEFAULT_CLIENT), 'Data');
 
 type TPart = [file: string, left: number, top: number];
 type TPicture = { parts: TPart[]; width: number; height: number };
@@ -560,11 +558,6 @@ const DIGITS: Record<string, Record<string, string | [source: string, characters
   },
   mapui: { 'damage-red': 'mui_damage_red', 'damage-blue': 'mui_damage_blue' },
 };
-
-type TFiles = ReadonlyMap<string, Buffer>;
-
-const readArchive = async (path: string): Promise<TFiles> =>
-  readJmdArchive(await readFile(join(DATA, `${path}.jmd`)), basename(path));
 
 const fileOf = (files: TFiles, name: string): Buffer => {
   const file = files.get(name);

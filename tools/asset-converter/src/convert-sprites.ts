@@ -30,6 +30,7 @@ import {
 } from '@taan/game';
 import sharp from 'sharp';
 
+import { DATA, readArchive, readTable, type TFiles } from './client-files';
 import { compressSound } from './compress-sound';
 import { readTexts } from './data-table';
 import { decodeDds, type TImage } from './dds-image';
@@ -45,16 +46,12 @@ import {
   readShop,
   type TOffer,
 } from './item-tables';
-import { readJmdArchive } from './jmd-archive';
 import { makeSounds } from './make-sounds';
 import { spinAround } from './paint';
 import { parseBody, parseItem, parseScene } from './scene-file';
 import { renderQuads } from './scene-renderer';
 
 const OUTPUT = resolve(import.meta.dirname, '../../../apps/web/public/assets');
-const DEFAULT_CLIENT = resolve(import.meta.dirname, '../../../..');
-const CLIENT = resolve(process.argv[2] ?? DEFAULT_CLIENT);
-const DATA = join(CLIENT, 'Data');
 
 const SHEET_WIDTH = 2048;
 const TGA_HEADER_SIZE = 18;
@@ -178,17 +175,6 @@ const ITEMS = [
   'guided',
   ...Array.from({ length: 10 }, (_, i) => `damage${String((i + 1) * 5).padStart(2, '0')}`),
 ];
-
-type TFiles = ReadonlyMap<string, Buffer>;
-
-/** The tables do not care for capitals, but the key of an archive is its exact name. */
-const readArchive = async (path: string): Promise<TFiles> => {
-  const wanted = `${basename(path)}.jmd`.toLowerCase();
-  const folder = join(DATA, dirname(path));
-  const file = (await readdir(folder)).find((name) => name.toLowerCase() === wanted);
-  if (!file) throw new Error(`There is no ${path}`);
-  return readJmdArchive(await readFile(join(folder, file)), basename(file, '.jmd'));
-};
 
 const fileOf = (files: TFiles, name: string): Buffer => {
   const file = files.get(name);
@@ -692,7 +678,7 @@ const convertSounds = async (): Promise<void> => {
     await writeFile(join(folder, `${name}.ogg`), await compressSound(wave));
   }
   const music = (await readdir(join(DATA, 'sound/bgm')))
-    .map((archive) => /^bgm_(\d+)_.+(?=\.jmd$)/.exec(archive))
+    .map((archive) => /^bgm_(\d+)_.+(?=\.list$)/.exec(archive))
     .filter((match) => match && Number(match[1]) <= LAST_MUSIC)
     .map((match) => `${match?.[0].slice('bgm_'.length)}.mp3`);
   for (const track of music) {
@@ -861,13 +847,12 @@ const convertHeld = async (): Promise<void> => {
 };
 
 const convertOutfits = async (): Promise<void> => {
-  const table = (name: string) => readFile(join(CLIENT, 'DataSub', name));
   // Those still named like a file were never finished, and one of them is not decent.
-  const items = readItems(await table('data00.0m')).filter(
+  const items = readItems(await readTable('data00.0m')).filter(
     ({ type, name }) => FOLDERS[type] && !/^clothes_/i.test(name),
   );
-  const offers = readShop(await table('data01.0m'));
-  const dyes = readDyes(await table('data04.0m'));
+  const offers = readShop(await readTable('data01.0m'));
+  const dyes = readDyes(await readTable('data04.0m'));
   const findDyes = (names: string[]) =>
     names.flatMap((name) => dyes.find(({ palette }) => palette === name)?.id ?? []);
   const outfits: TOutfit[] = [];
@@ -887,7 +872,7 @@ const convertOutfits = async (): Promise<void> => {
     };
     const parts = pieces.flatMap((piece) => {
       // Two costumes name a piece that the client does not have.
-      if (!existsSync(join(DATA, `character/${FOLDERS[piece.type]}/${piece.file}.jmd`))) return [];
+      if (!existsSync(join(DATA, `character/${FOLDERS[piece.type]}/${piece.file}.list`))) return [];
       const [skin = '', ...rest] = piece.palettes;
       const isSkin = skin.startsWith('skin');
       return {
@@ -970,12 +955,11 @@ const addDrawn = (group: TAbilityRange[]): TAbilityRange[] => {
 };
 
 const convertEquipment = async (): Promise<void> => {
-  const table = (name: string) => readFile(join(CLIENT, 'DataSub', name));
-  const items = readItems(await table('data00.0m'));
-  const offers = readShop(await table('data01.0m'));
+  const items = readItems(await readTable('data00.0m'));
+  const offers = readShop(await readTable('data01.0m'));
   const jewelry = items.filter(({ abilities }) => abilities.length > 0);
   const equipment: TEquipment = {
-    texts: { ...readAbilityTexts(await table('data08.0m')), ...DRAWN_TEXTS },
+    texts: { ...readAbilityTexts(await readTable('data08.0m')), ...DRAWN_TEXTS },
     grades: Object.fromEntries(
       items.filter(({ type }) => FOLDERS[type]).map(({ id, grade }) => [id, grade]),
     ),
@@ -1015,17 +999,16 @@ const CARD_PICTURE = { left: 0, top: 0, width: 290, height: 321 };
 
 /** The bingo cards on sale, the gems for them, and their pictures. */
 const convertBingo = async (): Promise<void> => {
-  const table = (name: string) => readFile(join(CLIENT, 'DataSub', name));
   const folder = join(OUTPUT, 'bingo');
   await mkdir(folder, { recursive: true });
   const write = (picture: Buffer, name: string) =>
     sharp(picture)
       .webp({ quality: 92 })
       .toFile(join(folder, `${name}.webp`));
-  const offers = readShop(await table('data01.0m'));
+  const offers = readShop(await readTable('data01.0m'));
 
   const jewels = await readArchive('countable/countable_jewel');
-  const gems = readItems(await table('data00.0m')).filter(({ type }) => type === GEM_TYPE);
+  const gems = readItems(await readTable('data00.0m')).filter(({ type }) => type === GEM_TYPE);
   for (const { id, file } of gems) {
     for (const [name, source] of Object.entries(GEM_PICTURES)) {
       await write(fileOf(jewels, `${file.toLowerCase()}_${source}.png`), `gem-${id}-${name}`);
@@ -1036,7 +1019,7 @@ const convertBingo = async (): Promise<void> => {
 
   const boards = await readArchive('ui/ui_bingo');
   const cards: TBingoCard[] = [];
-  for (const { art, ...card } of readBingoCards(await table('data09.0m'))) {
+  for (const { art, ...card } of readBingoCards(await readTable('data09.0m'))) {
     const offer = offers.find(({ cardId }) => cardId === card.id);
     // The others were for events.
     if (!offer) continue;
@@ -1114,7 +1097,7 @@ const TEXT_NAMES = {
 
 /** What each weapon is good for, and what its stronger shots do. */
 const convertTexts = async (): Promise<void> => {
-  const texts = readTexts(await readFile(join(CLIENT, 'DataSub/data02.0m')));
+  const texts = readTexts(await readTable('data02.0m'));
   // The client breaks its lines by hand, for a narrower box.
   const read = (name: string) =>
     texts
