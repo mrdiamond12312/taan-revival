@@ -1,10 +1,12 @@
-const CHARACTERS = '/assets/characters';
-const OUTFITS = '/assets/outfits';
-const BINGO = '/assets/bingo';
-const WEAPONS = '/assets/weapons';
-const ITEMS = '/assets/items';
-const MISSIONS = '/assets/missions';
-const SOUNDS = '/assets/sounds';
+import { ASSETS } from '@/constants/assets';
+
+const CHARACTERS = `${ASSETS}/characters`;
+const OUTFITS = `${ASSETS}/outfits`;
+const BINGO = `${ASSETS}/bingo`;
+const WEAPONS = `${ASSETS}/weapons`;
+const ITEMS = `${ASSETS}/items`;
+const MISSIONS = `${ASSETS}/missions`;
+const SOUNDS = `${ASSETS}/sounds`;
 
 export const API_ENDPOINTS = {
   CHARACTER: `${CHARACTERS}/:id/meta.json`,
@@ -24,8 +26,8 @@ export const API_ENDPOINTS = {
   WEAPON_SPECIAL_BUTTON: `${WEAPONS}/:id/special-button.webp`,
   ITEM: `${ITEMS}/:id.webp`,
   /** The folder is a path of its own. */
-  SCENE: '/assets/:folder/:name.json',
-  SCENE_TEXTURE: '/assets/:folder/:name.webp',
+  SCENE: `${ASSETS}/:folder/:name.json`,
+  SCENE_TEXTURE: `${ASSETS}/:folder/:name.webp`,
   SPEECH: `${MISSIONS}/:id.json`,
   SOUNDS: `${SOUNDS}/index.json`,
   SOUND: `${SOUNDS}/:file`,

@@ -1,3 +1,4 @@
+import { ASSETS } from '@/constants/assets';
 import { getUiUrl } from '@/constants/ui-art';
 
 /** Kept, so that the browser does not forget them between two screens. */
@@ -24,7 +25,7 @@ export const loadScreen = async (art?: string): Promise<void> => {
 };
 
 const loadNames = async (): Promise<string[]> => {
-  const response = await fetch('/assets/ui/index.json');
+  const response = await fetch(`${ASSETS}/ui/index.json`);
   return response.ok ? ((await response.json()) as string[]) : [];
 };
 

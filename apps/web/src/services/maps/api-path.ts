@@ -1,4 +1,6 @@
-const MAPS = '/assets/maps';
+import { ASSETS } from '@/constants/assets';
+
+const MAPS = `${ASSETS}/maps`;
 
 export const API_ENDPOINTS = {
   MAPS: `${MAPS}/index.json`,

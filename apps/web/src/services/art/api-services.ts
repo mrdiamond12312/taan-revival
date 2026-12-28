@@ -9,6 +9,7 @@ import type {
 } from '@taan/game';
 import urlcat from 'urlcat';
 
+import { hasScene } from '@/constants/assets';
 import { API_ENDPOINTS } from '@/services/art/api-path';
 import { request } from '@/services/request';
 
@@ -72,8 +73,12 @@ export const getWeaponIconUrl = (id: string) => urlcat(API_ENDPOINTS.WEAPON_ICON
 export const getWeaponNameUrl = (id: string, size: 'name' | 'name-small' = 'name') =>
   urlcat(API_ENDPOINTS.WEAPON_NAME, { id, size });
 /** An animated picture: `name` in a folder that also holds its textures. */
-export const getScene = (folder: string, name: string) =>
-  request<TMapSprite[]>(API_ENDPOINTS.SCENE.replace(':folder', folder).replace(':name', name));
+export const getScene = async (folder: string, name: string) => {
+  if (!hasScene(`${folder}/${name}`)) throw new Error(`There is no ${name} in ${folder}`);
+  return request<TMapSprite[]>(
+    API_ENDPOINTS.SCENE.replace(':folder', folder).replace(':name', name),
+  );
+};
 export const getSceneTextureUrl = (folder: string, texture: string) =>
   API_ENDPOINTS.SCENE_TEXTURE.replace(':folder', folder).replace(':name', texture);
 export const getSpecialButtonUrl = (id: string) =>

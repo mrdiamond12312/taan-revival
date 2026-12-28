@@ -6,8 +6,12 @@
   "type": "module",
   "scripts": {
     "convert:maps": "tsx src/convert-maps.ts",
+    "postconvert:maps": "npm run list",
     "convert:sprites": "tsx src/convert-sprites.ts",
+    "postconvert:sprites": "npm run list",
     "convert:ui": "tsx src/convert-ui.ts",
+    "postconvert:ui": "npm run list",
+    "list": "tsx src/list-art.ts",
     "test": "node ../../tools/run-vitest.mjs",
     "tsc": "tsc --noEmit"
   },

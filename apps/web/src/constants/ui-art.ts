@@ -1,3 +1,5 @@
+import { ASSETS } from '@/constants/assets';
+
 /** Width and height of one picture, as `npm run assets:ui` prints them. */
 export const BUTTONS = {
   'character-previous': [28, 28],
@@ -141,4 +143,4 @@ export const DIGITS = {
 } as const;
 export type TDigitArt = keyof typeof DIGITS;
 
-export const getUiUrl = (name: string) => `/assets/ui/${name}.webp`;
+export const getUiUrl = (name: string) => `${ASSETS}/ui/${name}.webp`;
