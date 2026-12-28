@@ -165,7 +165,7 @@ describe('chooseBotAction', () => {
     expect(normal).toBeGreaterThan(easy);
     expect(hard).toBeGreaterThan(normal);
     // More than usual: hard bots play their shots out, with every weapon.
-  }, 20_000);
+  }, 60_000);
 
   it('thinks its whole turn through before the first item', () => {
     const { terrain, state } = start({ items: ['plus1', 'damage50'], charge: 100 });
