@@ -1,7 +1,7 @@
 import type { TMapEmitter } from '@taan/game';
 import { expect, it } from 'vitest';
 
-import { getParticleLimit, sampleParticles } from '@/game/sample-particles';
+import { getParticleLimit, listBirths, sampleParticles } from '@/game/sample-particles';
 import { listFrames } from '@/game/sprite-frame';
 
 const emitter: TMapEmitter = {
@@ -86,4 +86,20 @@ it('spreads what has one side only around the middle', () => {
   expect(Math.min(...places)).toBeLessThan(-12);
   expect(Math.max(...places)).toBeGreaterThan(12);
   expect(Math.max(...places)).toBeLessThanOrEqual(15);
+});
+
+it('leaves particles equally far apart behind something that gets faster', () => {
+  const placeAt = (time: number) => ({ x: time ** 2 / 1000, y: 0 });
+  const births = listBirths(10, 1000, placeAt);
+  expect(births).toHaveLength(101);
+  for (const [index, bornAt] of births.entries()) {
+    expect(Math.abs(placeAt(bornAt).x - index * 10)).toBeLessThan(0.1);
+  }
+  const interval = Math.min(
+    ...births.slice(1).map((bornAt, index) => bornAt - (births[index] ?? 0)),
+  );
+  const smoke = { ...emitter, count: 1, life: 80, interval };
+  const alive = sampleParticles(smoke, 1000, false, births).filter(Boolean);
+  // It went 154 pixels in the last 80 ms.
+  expect(alive).toHaveLength(16);
 });

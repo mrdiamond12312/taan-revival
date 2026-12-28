@@ -231,6 +231,8 @@ export const createMatchScene = async ({
       /** Its signal is about to go, and can be heard. */
       hasSwished?: boolean;
       bundle: TEffect | undefined;
+      /** Told the time of the missile in each frame, so that none is ahead of it. */
+      follow: ((time: number) => void)[];
       /** How many have been heard. */
       bounces: number;
       stopSound: () => void;
@@ -427,6 +429,7 @@ export const createMatchScene = async ({
           bundle.root.visible = signal.isFirst;
           view.world.addChild(bundle.root);
         }
+        const follow: ((time: number) => void)[] = [];
         missiles.set(event.missile, {
           ...missile,
           weaponId,
@@ -434,6 +437,7 @@ export const createMatchScene = async ({
           isSpecial,
           stopSound,
           bundle,
+          follow,
           bounces: 0,
         });
         if (signal?.isFirst && path[0]) {
@@ -450,11 +454,18 @@ export const createMatchScene = async ({
           const pose = getPose(path, time / duration);
           return pose && signal ? turnDown(pose, time, signal) : pose;
         };
-        for (const trail of [pick(shot?.trail), itemArt.trails.get(event.boostId ?? '')]) {
-          if (!trail) continue;
-          addEffect(createTrail(trail, duration, poseAt));
-        }
+        const addTrails = (isInFront: boolean) => {
+          for (const trail of [pick(shot?.trail), itemArt.trails.get(event.boostId ?? '')]) {
+            const sprites = trail?.sprites.filter((each) => Boolean(each.isInFront) === isInFront);
+            if (!trail || !sprites?.length) continue;
+            const effect = createTrail({ ...trail, sprites }, duration, poseAt);
+            follow.push(effect.follow);
+            addEffect(effect);
+          }
+        };
+        addTrails(false);
         view.world.addChild(missile.root);
+        addTrails(true);
         break;
       }
       case 'explode': {
@@ -610,9 +621,14 @@ export const createMatchScene = async ({
       const sparkles = effectArt.get('boomerang/sparkles');
       if (sparkles) {
         const rest = (time: number) => getPose(path, (time + bonusAt) / duration);
-        addEffect(createTrail(sparkles, duration - bonusAt, rest));
+        const effect = createTrail(sparkles, duration - bonusAt, rest);
+        missile.follow.push((now) => {
+          effect.follow(now - bonusAt);
+        });
+        addEffect(effect);
       }
     }
+    for (const follow of missile.follow) follow(time);
     if (progress < 1) director.fly(event.missile, point);
     else director.drop(event.missile);
   };

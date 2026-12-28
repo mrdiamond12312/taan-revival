@@ -1,5 +1,8 @@
 import type { TMapEmitter } from '@taan/game';
 
+/** Milliseconds between the places at which a way is measured. */
+const WAY_STEP = 10;
+
 export type TParticle = {
   age: number;
   /** From where the sprite is, in pixels. */
@@ -14,6 +17,30 @@ export type TParticle = {
 const getRandom = (birth: number, use: number) => {
   const value = Math.sin(birth * 12.9898 + use * 78.233) * 43758.5453;
   return value - Math.floor(value);
+};
+
+/** When something that moves has gone each `spacing` pixels of its way, however fast it is. */
+export const listBirths = (
+  spacing: number,
+  duration: number,
+  placeAt: (time: number) => { x: number; y: number } | undefined,
+): number[] => {
+  const births: number[] = [];
+  const steps = Math.max(1, Math.ceil(duration / WAY_STEP));
+  /** Pixels still to go until the next one. */
+  let left = spacing;
+  let before: { x: number; y: number } | undefined;
+  for (let step = 0; step <= steps; step++) {
+    const place = placeAt((duration * step) / steps);
+    if (place && !before) births.push((duration * step) / steps);
+    const gone = place && before ? Math.hypot(place.x - before.x, place.y - before.y) : 0;
+    for (; left <= gone; left += spacing) {
+      births.push((duration * (step - 1 + left / gone)) / steps);
+    }
+    left -= gone;
+    before = place;
+  }
+  return births;
 };
 
 const getInterval = ({ interval }: TMapEmitter) => Math.max(1, interval);
@@ -38,21 +65,25 @@ const getShift = ({ area }: TMapEmitter): number => (area.right === 0 ? area.lef
 /**
  * The particles at a time, each at a place in the list that stays its own while it lives.
  * An emitter with an end starts over once it gets there, unless it runs only once.
+ * `births`, in order, stand in for the interval, which then is the shortest time between them.
  */
 export const sampleParticles = (
   emitter: TMapEmitter,
   time: number,
   isOnce = false,
+  births?: number[],
 ): (TParticle | undefined)[] => {
   const interval = getInterval(emitter);
   const { count, area, start, end } = emitter;
   const limit = getParticleLimit(emitter, isOnce);
   const particles = Array.from<TParticle | undefined>({ length: limit });
-  const newest = Math.floor(time / interval);
+  const newest = births
+    ? births.findLastIndex((bornAt) => bornAt <= time)
+    : Math.floor(time / interval);
   const oldest = newest - getBurstLimit(emitter, false) + 1;
 
   for (let birth = Math.max(0, oldest); birth <= newest; birth++) {
-    const bornAt = birth * interval;
+    const bornAt = births?.[birth] ?? birth * interval;
     if (isOnce && end > 0 && bornAt >= end) break;
     if ((end > 0 ? bornAt % end : bornAt) < start) continue;
     for (let twin = 0; twin < count; twin++) {

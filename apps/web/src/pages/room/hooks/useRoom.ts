@@ -11,10 +11,12 @@ export const useRoom = () => {
   const updateRoom = useUpdateRoom();
   const leaveRoom = useLeaveRoom();
   const startMatch = useStartMatch();
-  const [dialog, setDialog] = useState<'options' | 'invite' | { weaponOf: string }>();
+  const [dialog, setDialog] = useState<
+    'options' | 'invite' | { weaponOf: string } | { infoOf: string }
+  >();
   const me = room?.players.find(({ id }) => id === String(profile.data?.id));
 
-  const armedId = typeof dialog === 'object' ? dialog.weaponOf : undefined;
+  const armedId = typeof dialog === 'object' && 'weaponOf' in dialog ? dialog.weaponOf : undefined;
 
   return {
     room,

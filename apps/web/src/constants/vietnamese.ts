@@ -140,7 +140,9 @@ export const VIETNAMESE = {
 
   // Friends
   'Add friend': 'Thêm bạn',
+  'Add {name} as a friend': 'Kết bạn với {name}',
   'View info': 'Xem thông tin',
+  'View info of {name}': 'Xem thông tin của {name}',
   Friends: 'Bạn bè',
   Requests: 'Lời mời kết bạn',
   '{count} requests': '{count} lời mời kết bạn',
@@ -242,8 +244,7 @@ export const VIETNAMESE = {
   // Match
   'Loading the match': 'Đang tải trận đấu',
   'Waiting for the other players': 'Đang chờ người chơi khác',
-  'The match. Drag, or press W, A, S and D, to look around.':
-    'Trận đấu. Kéo chuột, hoặc nhấn W, A, S, D để nhìn xung quanh.',
+  'The match. Drag to look around.': 'Trận đấu. Kéo để nhìn xung quanh.',
   'Your turn': 'Đến lượt bạn',
   'Free camera': 'Camera tự do',
   'Follow the shots': 'Theo dõi đường đạn',
@@ -573,6 +574,9 @@ export const VIETNAMESE = {
   '<No friends here now>': '<Hiện tại không có bạn>',
   'This was too long ago': 'Lời mời đã quá hạn',
   'You may not do this': 'Bạn không có quyền này',
+
+  // Phones
+  'Turn your phone sideways for a larger screen': 'Xoay ngang điện thoại để màn hình lớn hơn',
 
   // Outside the game
   Play: 'Chơi',

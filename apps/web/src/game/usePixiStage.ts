@@ -27,7 +27,8 @@ export const usePixiStage = <T extends TStage>(create: (app: Application) => Pro
       await app.init({
         resizeTo: container,
         autoDensity: true,
-        resolution: window.devicePixelRatio,
+        // More cannot be seen on a phone, and is slow there.
+        resolution: Math.min(window.devicePixelRatio, 2),
       });
       let nextStage: T;
       try {

@@ -30,7 +30,7 @@ const GameScreen: React.FC<TGameScreenProps> = ({ art, children }) => {
       className={`relative h-full overflow-hidden ${isReady ? 'animate-screen-in' : 'brightness-0'}`}
     >
       <div
-        className="absolute top-1/2 left-1/2 h-[768px] w-[1024px] -translate-1/2 scale-(--ui-scale) bg-cover text-sm text-ink shadow-[0_0_30px_rgb(0_0_0/50%)]"
+        className="absolute top-1/2 left-1/2 h-[var(--screen-height,768px)] w-[1024px] -translate-1/2 scale-(--ui-scale) bg-cover text-sm text-ink shadow-[0_0_30px_rgb(0_0_0/50%)]"
         style={{ backgroundImage: art && `url(${getUiUrl(art)})` }}
       >
         <div

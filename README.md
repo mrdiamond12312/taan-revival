@@ -21,7 +21,7 @@ docker compose up --build -d
 
 Then open http://localhost:8088. A match needs a player on each team, so use a second browser or a private window to try it alone.
 
-In a match: ← → walk and ↑ ↓ aim (a tap is one small step), hold Space to charge and let go to shoot, F1 to F3 use an item (right-click it or click its X to throw it away), X makes the next shot special, F9 passes, WASD or drag to look around.
+In a match: ← → or A D walk, and ↑ ↓ or W S aim (a tap is one small step), hold Space to charge and let go to shoot, F1 to F3 use an item (right-click it or click its X to throw it away), X makes the next shot special, F9 passes. Drag, or move the mouse to an edge, to look around.
 
 ## Deploy
 

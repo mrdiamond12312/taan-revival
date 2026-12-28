@@ -6,6 +6,7 @@ import GameMenu from '@/components/GameMenu';
 import GameScreen from '@/components/GameScreen';
 import LoadingScreen from '@/components/LoadingScreen';
 import MapPicture from '@/components/MapPicture';
+import PlayerInfo from '@/components/PlayerInfo';
 import WeaponDialog from '@/components/WeaponDialog';
 import { MODE_LABELS } from '@/constants/modes';
 import { getUiUrl } from '@/constants/ui-art';
@@ -59,6 +60,9 @@ const Room: React.FC = () => {
           onChange={change}
           onChooseWeapon={(botId) => {
             setDialog({ weaponOf: botId });
+          }}
+          onInfo={(infoOf) => {
+            setDialog({ infoOf });
           }}
         />
       ))}
@@ -182,6 +186,9 @@ const Room: React.FC = () => {
       {dialog === 'invite' && <InviteDialog onClose={closeDialog} />}
       {dialog === 'options' && isHost && (
         <RoomOptions room={room} onSelect={change} onClose={closeDialog} />
+      )}
+      {typeof dialog === 'object' && 'infoOf' in dialog && (
+        <PlayerInfo playerId={dialog.infoOf} onClose={closeDialog} />
       )}
       {armed && (armed.id === me.id || isHost) && (
         <WeaponDialog

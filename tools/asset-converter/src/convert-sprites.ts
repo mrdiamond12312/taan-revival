@@ -454,7 +454,11 @@ const convertShot = async (
           id === 'flyingdagger' ? spinAround(turn.pivot) : { ...turn, keys: easeStop(turn.keys) },
       }),
     }));
-  const trail = missile.filter(({ emitter }) => emitter);
+  // Glows are over most trails, but light looks the same from behind.
+  const solid = missile.findLastIndex((sprite) => !sprite.emitter && sprite.blendMode === 'normal');
+  const trail = missile.flatMap((sprite, index) =>
+    sprite.emitter ? [{ ...sprite, ...(index > solid && { isInFront: true }) }] : [],
+  );
   await writeScene(files, '.', body, target, `missile${suffix}`);
   await writeScene(files, '.', trail, target, `trail${suffix}`);
   const explosion = `explosion_${grade}.0m`;

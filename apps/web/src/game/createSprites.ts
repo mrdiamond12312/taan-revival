@@ -1,7 +1,7 @@
 import type { TMapEmitter, TMapSprite } from '@taan/game';
 import { Container, Matrix, Rectangle, Sprite, Texture } from 'pixi.js';
 
-import { sampleParticles } from '@/game/sample-particles';
+import { listBirths, sampleParticles } from '@/game/sample-particles';
 import { sampleTrack } from '@/game/sample-track';
 import { getFrameIndex, getFrameRegions, listFrames } from '@/game/sprite-frame';
 
@@ -106,6 +106,8 @@ type TSpriteOptions = {
   poseAt?: (time: number) => TPose | undefined;
   /** Particles do not start over, as they do on a map. */
   isOnce?: boolean;
+  /** How long it moves: needed for particles that come out by the way and not by the time. */
+  duration?: number;
 };
 
 const randomized = new WeakMap<TMapSprite, TMapSprite>();
@@ -121,10 +123,18 @@ const withRandomFrames = (original: TMapSprite, { randomFrames }: TMapEmitter): 
 /** Repeats a sprite as particles, reusing the same few sprites. */
 const createParticles = (
   original: TMapSprite,
-  emitter: TMapEmitter,
+  ownEmitter: TMapEmitter,
   texture: Texture,
-  { poseAt, isOnce = false }: TSpriteOptions,
+  { poseAt, isOnce = false, duration = 0 }: TSpriteOptions,
 ) => {
+  const { spacing } = ownEmitter;
+  const births = spacing && poseAt ? listBirths(spacing, duration, poseAt) : undefined;
+  // The shortest time between two, so that there is a place for all that live at once.
+  const interval = births?.reduce(
+    (least, bornAt, index) => Math.min(least, bornAt - (births[index - 1] ?? -Infinity)),
+    Infinity,
+  );
+  const emitter = interval ? { ...ownEmitter, interval } : ownEmitter;
   const node = new Container();
   const isRandom = original.frames.length === 0;
   const mapSprite = isRandom ? withRandomFrames(original, emitter) : original;
@@ -150,7 +160,7 @@ const createParticles = (
   // in the original; those that burn once there start later, if only by 1.
   const isOver = isOnce && !(poseAt && emitter.start === 0);
   const setTime = (time: number) => {
-    sampleParticles(emitter, time, isOver).forEach((particle, index) => {
+    sampleParticles(emitter, time, isOver, births).forEach((particle, index) => {
       const pose = particle && poseAt?.(time - particle.age);
       if (!particle || (poseAt && !pose)) {
         const slot = slots[index];

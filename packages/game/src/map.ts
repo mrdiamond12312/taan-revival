@@ -79,6 +79,8 @@ export type TMapSprite = {
   scale?: TMapPivotTrack;
   /** Then the sprite itself is not shown, and each particle's tracks start when it is born. */
   emitter?: TMapEmitter;
+  /** Of what a missile leaves behind: drawn over the missile and not under it. */
+  isInFront?: boolean;
 };
 
 export type TMapLayer = {

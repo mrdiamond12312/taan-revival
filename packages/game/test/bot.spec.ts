@@ -64,6 +64,86 @@ describe('chooseBotAction', () => {
     expect(damaged(current, 'p0')).toHaveLength(1);
   }, 30_000);
 
+  it('steps aside on a peg to come down steeply on whoever falls to the next one', () => {
+    const { terrain, state } = start({ weaponId: 'gun', items: ['plus2'] });
+    terrain.cells.fill(TERRAIN.AIR);
+    const tops = [GROUND - 200, GROUND, GROUND + 150];
+    // Like those of `oing`: flat for four pixels, and lower to each side.
+    for (const middle of [600, 900]) {
+      for (const top of tops) {
+        for (const [row, half] of [2, 3, 4, 4].entries()) {
+          const from = (top + row) * terrain.width + middle;
+          terrain.cells.fill(TERRAIN.DESTRUCTIBLE, from - half, from + half);
+        }
+      }
+    }
+    const y = tops[0] ?? 0;
+    let current: TMatchState = {
+      ...state,
+      wind: 0,
+      characters: state.characters.map((c) =>
+        c.id === state.activeId ? { ...c, x: 600, y } : { ...c, x: 900, y, facing: -1 },
+      ),
+    };
+    const actions = chooseBotTurn(current, terrain, 'nightmare', steady);
+    for (const action of actions) current = expectOk(applyAction(current, terrain, action)).state;
+    expect(actions.map(({ type }) => type)).toEqual(['use', 'move', 'shoot']);
+    // It falls past the last one: three volleys, three pegs.
+    expect(current.characters.find(({ id }) => id !== state.activeId)?.health).toBe(0);
+  }, 30_000);
+
+  describe('against someone below a roof of earth', () => {
+    /** 70 pixels of it over the whole map, high above the enemy, with a gift on the way of a shot. */
+    const begin = (change: Partial<TMatchState['characters'][number]>) => {
+      const { terrain, state } = start({ weaponId: 'gun', ...change });
+      const roof = GROUND - 350;
+      for (let y = roof; y < roof + 70; y++) {
+        terrain.cells.fill(TERRAIN.DESTRUCTIBLE, y * terrain.width, (y + 1) * terrain.width);
+      }
+      state.characters = state.characters.map((c) =>
+        c.id === state.activeId ? { ...c, x: 500, y: roof } : { ...c, x: 1500, facing: -1 },
+      );
+      state.boxes = [{ id: 1, x: 900, y: roof - 250 }];
+      return { terrain, state };
+    };
+
+    it.each(['normal', 'hard', 'nightmare'] as const)(
+      'fires a special shot through it when %s',
+      (level) => {
+        const { terrain, state } = begin({ charge: 100 });
+        let current = state;
+        const actions = chooseBotTurn(state, terrain, level, steady);
+        for (const action of actions) {
+          current = expectOk(applyAction(current, terrain, action)).state;
+        }
+        expect(actions.map(({ type }) => type)).toContain('special');
+        expect(damaged(current, state.activeId)).toHaveLength(1);
+      },
+      30_000,
+    );
+
+    it.each(['normal', 'hard', 'nightmare'] as const)(
+      'opens the way with plain shots, in a few turns, when %s',
+      (level) => {
+        const { terrain, state } = begin({});
+        let current = state;
+        let turns = 0;
+        while (damaged(current, state.activeId).length === 0 && turns < 6) {
+          turns++;
+          for (const action of chooseBotTurn(current, terrain, level, steady)) {
+            current = expectOk(applyAction(current, terrain, action)).state;
+          }
+          if (current.winner) break;
+          current = expectOk(applyAction(current, terrain, { type: 'pass' })).state;
+          // Nothing but the way it opens gets it there.
+          current.characters = current.characters.map((c) => ({ ...c, items: [], charge: 0 }));
+        }
+        expect(turns).toBeLessThan(5);
+      },
+      60_000,
+    );
+  });
+
   it.each(['cannon', 'gun', 'gravitydagger'])(
     'digs its way out of a pit with the %s',
     (weaponId) => {
@@ -201,23 +281,29 @@ describe('chooseBotAction', () => {
     expect(damaged(current, state.activeId)).toHaveLength(1);
   });
 
-  it.each(WEAPONS.map(({ id }) => id))('never misses in a nightmare with the %s', (weaponId) => {
-    let isDone = 0;
-    for (const x of [900, 1700]) {
-      for (const wind of [-3, 2]) {
-        const { terrain, state } = start({ weaponId });
-        state.wind = wind;
-        state.characters = state.characters.map((c) => (c.id === state.activeId ? c : { ...c, x }));
-        let current: TMatchState = state;
-        for (let action = 0; action < 9 && current.turn === state.turn; action++) {
-          const next = chooseBotAction(current, terrain, 'nightmare', () => 0.9);
-          current = expectOk(applyAction(current, terrain, next)).state;
+  it.each(WEAPONS.map(({ id }) => id))(
+    'never misses in a nightmare with the %s',
+    (weaponId) => {
+      let isDone = 0;
+      for (const x of [900, 1700]) {
+        for (const wind of [-3, 2]) {
+          const { terrain, state } = start({ weaponId });
+          state.wind = wind;
+          state.characters = state.characters.map((c) =>
+            c.id === state.activeId ? c : { ...c, x },
+          );
+          let current: TMatchState = state;
+          for (let action = 0; action < 9 && current.turn === state.turn; action++) {
+            const next = chooseBotAction(current, terrain, 'nightmare', () => 0.9);
+            current = expectOk(applyAction(current, terrain, next)).state;
+          }
+          isDone += Number(damaged(current, state.activeId).length === 1);
         }
-        isDone += Number(damaged(current, state.activeId).length === 1);
       }
-    }
-    expect(isDone).toBe(4);
-  });
+      expect(isDone).toBe(4);
+    },
+    20_000,
+  );
 
   describe('with a boomerang', () => {
     /** Fires until the turn is over, with a wall right next to the bot on the side of its enemy. */

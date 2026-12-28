@@ -30,7 +30,7 @@ import { Repository } from 'typeorm';
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 
 import { MatchEntity } from '@/modules/match/domains/entities/match.entity';
-import { ABSENCE_LIMIT } from '@/modules/match/gateways/match.gateway';
+import { ABSENCE_LIMIT, ROOM_ABSENCE_LIMIT } from '@/modules/match/gateways/match.gateway';
 import { MatchRepository } from '@/modules/match/repositories/match.repository';
 import { BOT_DELAY, LOADING_LIMIT } from '@/modules/match/services/match.service';
 import { ResultCardService } from '@/modules/match/services/result-card.service';
@@ -651,6 +651,40 @@ it('keeps the place of a player who comes back, and removes one who does not', a
   });
   runTimer(ABSENCE_LIMIT);
   expect((await ended).state.winner).toBe(1);
+});
+
+it('gives the room of a host who is away to the next player, and starts nothing without them', async () => {
+  vi.spyOn(globalThis, 'setTimeout');
+  const [host, guest] = await Promise.all([connect('host'), connect('guest')]);
+  const { id: roomId, hostId } = await sendOk<TRoom>(host, 'room:create', {
+    name: 'Away',
+    mapId: 'jungle',
+    mode: 'captain',
+  });
+  await sendOk(guest, 'room:join', { roomId });
+  await sendOk(guest, 'room:update', { isReady: true });
+  const asked = next(guest, 'room:changed');
+  await sendOk(host, 'room:start');
+  // Found at once, as a message waits as long for its answer.
+  const launch = findLastTimer((ms) => ms === CAPTAIN_TIME);
+  await asked;
+
+  const left = next(guest, 'room:changed');
+  host.disconnect();
+  expect((await left).hostId).toBe(hostId);
+  // Found before the launch, as the database's idle connections wait as long.
+  const remove = findLastTimer((ms) => ms === ROOM_ABSENCE_LIMIT);
+  const refused = next(guest, 'room:changed');
+  launch();
+  const room = await refused;
+  expect(room.isPlaying).toBe(false);
+  expect(room.volunteers).toBeUndefined();
+
+  const passedOn = next(guest, 'room:changed');
+  remove();
+  const { hostId: nextHost, players } = await passedOn;
+  expect(players.map(({ name }) => name)).toEqual(['guest']);
+  expect(nextHost).toBe(players[0]?.id);
 });
 
 it('replaces the older socket of an account', async () => {

@@ -73,182 +73,189 @@ const MatchBoard: React.FC<TMatchBoardProps> = (props) => {
   return (
     <div
       // The frame around the screen goes around the ruler too.
-      className={`relative select-none ${isRulerShown ? '[--ruler-height:32px] [--ui-scale:var(--ruler-scale)]' : ''}`}
+      className={`group/match relative touch-manipulation select-none [-webkit-touch-callout:none] ${isRulerShown ? '[--ruler-height:32px] [--ui-scale:var(--ruler-scale)]' : ''}`}
       style={{
         height: isRulerShown ? `calc(100% - ${RULER_HEIGHT}px * var(--ruler-scale))` : '100%',
       }}
     >
-      <GameScreen>
-        <div
-          className="absolute inset-0 overflow-hidden text-white"
-          onPointerMove={onHover}
-          onPointerLeave={onHoverEnd}
-        >
+      <div
+        className="absolute inset-x-0 top-0 [--screen-height:var(--match-height)] [--ui-scale:var(--match-scale)]"
+        style={{
+          height: `calc(100dvh - ${isRulerShown ? RULER_HEIGHT : 0}px * var(--match-scale))`,
+        }}
+      >
+        <GameScreen>
           <div
-            ref={containerRef}
-            role="img"
-            aria-label={t('The match. Drag, or press W, A, S and D, to look around.')}
-            className="absolute inset-0 cursor-grab touch-none overflow-hidden active:cursor-grabbing"
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-          />
-          {error && (
-            <Alert
-              className="absolute inset-x-0 top-0"
-              type="error"
-              showIcon
-              title={translateMessage(error)}
+            className="absolute inset-0 overflow-hidden text-white"
+            onPointerMove={onHover}
+            onPointerLeave={onHoverEnd}
+          >
+            <div
+              ref={containerRef}
+              role="img"
+              aria-label={t('The match. Drag to look around.')}
+              className="absolute inset-0 cursor-grab touch-none overflow-hidden active:cursor-grabbing"
+              onPointerDown={onPointerDown}
+              onPointerMove={onPointerMove}
+              onPointerUp={onPointerUp}
             />
-          )}
-          <span role="status" className="sr-only">
-            {active && (isMyTurn ? t('Your turn') : t("{name}'s turn", { name: active.name }))}
-          </span>
+            {error && (
+              <Alert
+                className="absolute inset-x-0 top-0"
+                type="error"
+                showIcon
+                title={translateMessage(error)}
+              />
+            )}
+            <span role="status" className="sr-only">
+              {active && (isMyTurn ? t('Your turn') : t("{name}'s turn", { name: active.name }))}
+            </span>
 
-          {state && (
-            <>
-              {active && <TurnPanel active={active} />}
-              {clock && !state.winner && (
-                <div className="text-center" style={place(94, 60, 100)}>
-                  <TurnTimer endsAt={clock.endsAt} stoppedAt={clock.stoppedAt} />
+            {state && (
+              <>
+                {active && <TurnPanel active={active} />}
+                {clock && !state.winner && (
+                  <div className="text-center" style={place(94, 60, 100)}>
+                    <TurnTimer endsAt={clock.endsAt} stoppedAt={clock.stoppedAt} />
+                  </div>
+                )}
+                <GameButton
+                  art="skip"
+                  label={t('Pass (F9)')}
+                  disabled={!isMyTurn}
+                  style={place(103, 119)}
+                  onClick={controls?.pass}
+                />
+                <WindGauge wind={state.wind} lastWind={active?.lastWind ?? 0} />
+                <Minimap
+                  map={props.map}
+                  state={state}
+                  playerId={props.playerId}
+                  viewRef={viewRef}
+                  onLook={(x, y) => {
+                    lookAt?.(x, y);
+                  }}
+                />
+                {state.mission && <MissionPanel state={state} mission={state.mission} />}
+                {isGhost && (
+                  <button
+                    type="button"
+                    className="glass-button"
+                    style={place(656, 44, 128, 32)}
+                    onClick={toggleCamera}
+                  >
+                    {isCameraFree ? t('Follow the shots') : t('Free camera')}
+                  </button>
+                )}
+                {isGhost && !me?.ghost?.target && (
+                  <p
+                    className="m-0 text-center text-sm font-bold [text-shadow:0_0_4px_#000,0_0_4px_#000]"
+                    style={place(312, 160, 400)}
+                  >
+                    {t(
+                      'You are a ghost: click where you want to fly and collect items for your team.',
+                    )}
+                  </p>
+                )}
+              </>
+            )}
+            {state && !isResultShown && <MatchChat />}
+            <GameButton
+              art="menu-option"
+              label={t('Options')}
+              style={{ ...place(752, 4), width: 32, height: 32 }}
+              onClick={() => {
+                setAreOptionsOpen(true);
+              }}
+            />
+            {areOptionsOpen && (
+              <OptionsDialog
+                onClose={() => {
+                  setAreOptionsOpen(false);
+                }}
+              />
+            )}
+
+            <div style={{ ...place(0, 0, 1024, 128), top: 'auto', bottom: 0 }}>
+              <StatusOrb me={me} />
+              {controls && <AimPanel controls={controls} turn={state?.turn} />}
+              {active && (
+                <div className="flex items-end gap-0.5" style={place(190, 45, undefined, 38)}>
+                  {active.usedItems.map((itemId, index) => (
+                    <BuffIcon key={index} itemId={itemId} shooter={active} />
+                  ))}
+                  <StatusIcons character={active} />
                 </div>
               )}
+              {me && (
+                <SpecialButton
+                  weaponId={me.weaponId}
+                  isReady={me.charge === MAX_CHARGE && me.health > 0}
+                  isDisabled={!canUseSpecial}
+                  onUse={applySpecial}
+                />
+              )}
+              {me && state && hasItems(state.mode) && (
+                <ItemSlots
+                  me={me}
+                  count={getItemSlots(me)}
+                  isDisabled={!canUseItems}
+                  onUse={applyItem}
+                  onDrop={dropItem}
+                />
+              )}
+              {me && state && !hasItems(state.mode) && <TeamGauge value={state.gauges[me.team]} />}
               <GameButton
-                art="skip"
-                label={t('Pass (F9)')}
-                disabled={!isMyTurn}
-                style={place(103, 119)}
-                onClick={controls?.pass}
+                art="quest"
+                label={t('{name} (not available yet)', { name: t('Quests') })}
+                disabled
+                style={place(977, 29)}
               />
-              <WindGauge wind={state.wind} lastWind={active?.lastWind ?? 0} />
-              <Minimap
-                map={props.map}
-                state={state}
-                playerId={props.playerId}
-                viewRef={viewRef}
-                onLook={(x, y) => {
-                  lookAt?.(x, y);
-                }}
-              />
-              {state.mission && <MissionPanel state={state} mission={state.mission} />}
-              {isGhost && (
-                <button
-                  type="button"
-                  className="glass-button"
-                  style={place(656, 44, 128, 32)}
-                  onClick={toggleCamera}
-                >
-                  {isCameraFree ? t('Follow the shots') : t('Free camera')}
-                </button>
-              )}
-              {isGhost && !me?.ghost?.target && (
-                <p
-                  className="m-0 text-center text-sm font-bold [text-shadow:0_0_4px_#000,0_0_4px_#000]"
-                  style={place(312, 160, 400)}
-                >
-                  {t(
-                    'You are a ghost: click where you want to fly and collect items for your team.',
-                  )}
-                </p>
-              )}
-            </>
-          )}
-          {state && !isResultShown && <MatchChat />}
-          <GameButton
-            art="menu-option"
-            label={t('Options')}
-            style={{ ...place(752, 4), width: 32, height: 32 }}
-            onClick={() => {
-              setAreOptionsOpen(true);
-            }}
-          />
-          {areOptionsOpen && (
-            <OptionsDialog
-              onClose={() => {
-                setAreOptionsOpen(false);
-              }}
-            />
-          )}
-
-          {controls && <TouchControls controls={controls} isMyTurn={isMyTurn} />}
-          <div style={place(0, 640, 1024, 128)}>
-            <StatusOrb me={me} />
-            {controls && <AimPanel controls={controls} turn={state?.turn} />}
-            {active && (
-              <div className="flex items-end gap-0.5" style={place(190, 45, undefined, 38)}>
-                {active.usedItems.map((itemId, index) => (
-                  <BuffIcon key={index} itemId={itemId} shooter={active} />
-                ))}
-                <StatusIcons character={active} />
-              </div>
-            )}
-            {me && (
-              <SpecialButton
-                weaponId={me.weaponId}
-                isReady={me.charge === MAX_CHARGE && me.health > 0}
-                isDisabled={!canUseSpecial}
-                onUse={applySpecial}
-              />
-            )}
-            {me && state && hasItems(state.mode) && (
-              <ItemSlots
-                me={me}
-                count={getItemSlots(me)}
-                isDisabled={!canUseItems}
-                onUse={applyItem}
-                onDrop={dropItem}
-              />
-            )}
-            {me && state && !hasItems(state.mode) && <TeamGauge value={state.gauges[me.team]} />}
-            <GameButton
-              art="quest"
-              label={t('{name} (not available yet)', { name: t('Quests') })}
-              disabled
-              style={place(977, 29)}
-            />
-            <Messenger art="messenger" style={place(989, 59)} />
-            <GameButton
-              art="give-up"
-              label={t('Give up and leave')}
-              disabled={isLeaving}
-              style={place(985, 93)}
-              onClick={() => {
-                setIsLeaveAsked(true);
-              }}
-            />
-          </div>
-        </div>
-      </GameScreen>
-      {isRulerShown && state && !isResultShown && <Ruler />}
-
-      {isLeaveAsked && (
-        <GameDialog
-          label={t('Give up and leave')}
-          width={320}
-          height={130}
-          onClose={() => {
-            setIsLeaveAsked(false);
-          }}
-        >
-          <div className="parchment absolute inset-0 flex flex-col items-center justify-center gap-4 px-8 text-center text-base">
-            {t('Give up this match and leave the room?')}
-            <div className="flex gap-8 text-lg">
-              <button type="button" className="word-button" disabled={isLeaving} onClick={leave}>
-                {t('OK')}
-              </button>
-              <button
-                type="button"
-                className="word-button"
+              <Messenger art="messenger" style={place(989, 59)} />
+              <GameButton
+                art="give-up"
+                label={t('Give up and leave')}
+                disabled={isLeaving}
+                style={place(985, 93)}
                 onClick={() => {
-                  setIsLeaveAsked(false);
+                  setIsLeaveAsked(true);
                 }}
-              >
-                {t('Cancel')}
-              </button>
+              />
             </div>
           </div>
-        </GameDialog>
-      )}
+        </GameScreen>
+        {isRulerShown && state && !isResultShown && <Ruler />}
+        {controls && !isResultShown && <TouchControls controls={controls} isMyTurn={isMyTurn} />}
+
+        {isLeaveAsked && (
+          <GameDialog
+            label={t('Give up and leave')}
+            width={320}
+            height={130}
+            onClose={() => {
+              setIsLeaveAsked(false);
+            }}
+          >
+            <div className="parchment absolute inset-0 flex flex-col items-center justify-center gap-4 px-8 text-center text-base">
+              {t('Give up this match and leave the room?')}
+              <div className="flex gap-8 text-lg">
+                <button type="button" className="word-button" disabled={isLeaving} onClick={leave}>
+                  {t('OK')}
+                </button>
+                <button
+                  type="button"
+                  className="word-button"
+                  onClick={() => {
+                    setIsLeaveAsked(false);
+                  }}
+                >
+                  {t('Cancel')}
+                </button>
+              </div>
+            </div>
+          </GameDialog>
+        )}
+      </div>
 
       {/* Whole screens that scale themselves: inside the one above they would be scaled twice. */}
       {isLoading && !error && (

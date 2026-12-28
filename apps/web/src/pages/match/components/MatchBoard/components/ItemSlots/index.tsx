@@ -72,7 +72,7 @@ const ItemSlots: React.FC<TItemSlotsProps> = ({ me, count, isDisabled, onUse, on
                 <GameButton
                   art="close"
                   label={t('Throw away {name}', { name })}
-                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                   style={place(SIZE - 12, -6)}
                   onClick={() => {
                     onDrop(slot);

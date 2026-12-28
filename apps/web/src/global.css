@@ -50,6 +50,8 @@
 @layer base {
   body {
     background: var(--color-leather);
+    /* Pulling down on a phone would load the page again. */
+    overscroll-behavior: none;
   }
 }
 

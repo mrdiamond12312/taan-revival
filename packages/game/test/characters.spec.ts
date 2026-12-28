@@ -79,3 +79,28 @@ it('draws hair without a depth of its own around the head, not over it', () => {
   const quads = collectCharacter([head, hair], bones, { pose: 0, face: 15 }, 0);
   expect(quads.map(({ texture }) => texture)).toEqual(['back', 'head', 'front']);
 });
+
+it('lets the face go on and keeps what is on the back while the clothes make a move', () => {
+  const still = { x: 0, y: 0 };
+  const bones = [[still, still, still, still, still]];
+  const place = (texture: string) => {
+    const move = { ...track(0), keys: [0, 9000].map((time) => ({ time, values: [time, 0] })) };
+    return [{ slot: 0, bone: 0, node: { ...node, texture, move } }];
+  };
+  const parts: TOutfitPart[] = [
+    { type: PART.clothes, poses: { 0: place('coat'), 1: place('jog') } },
+    { type: PART.eye, poses: { 15: place('eyes') } },
+    { type: PART.back, poses: { 0: place('balloons'), 4: [] } },
+  ];
+  const collect = (pose: number) =>
+    collectCharacter(parts, bones, { pose, face: 15 }, 100, 7000).map(({ texture, matrix }) => [
+      texture,
+      Math.abs(matrix[4]),
+    ]);
+  expect(collect(1)).toEqual([
+    ['jog', 100],
+    ['eyes', 7000],
+    ['balloons', 7000],
+  ]);
+  expect(collect(4).map(([texture]) => texture)).not.toContain('balloons');
+});

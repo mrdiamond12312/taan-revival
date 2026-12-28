@@ -25,7 +25,7 @@ const HoldButton: React.FC<THoldButtonProps> = ({
       aria-label={label}
       title={label}
       disabled={isDisabled}
-      className={`h-12 min-w-12 cursor-pointer touch-none rounded bg-black/50 px-3 text-white select-none active:bg-black/70 disabled:cursor-default disabled:opacity-40 ${className}`}
+      className={`cursor-pointer touch-none rounded-lg bg-black/50 text-2xl text-white select-none active:bg-black/70 disabled:cursor-default disabled:opacity-40 ${className}`}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         onPress();

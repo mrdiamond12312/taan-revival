@@ -130,38 +130,32 @@ export const createPickup = (x: number, y: number, icon: Texture): TEffect => {
 /** The longest that smoke stays after the missile that left it. */
 const TRAIL_TIME = 1500;
 
-/** The pixels that something moves in a time. */
-const measureWay = (duration: number, poseAt: (time: number) => TPose | undefined): number => {
-  const poses = Array.from({ length: 41 }, (_, step) => poseAt((duration * step) / 40));
-  return poses.reduce((way, pose, index) => {
-    const before = poses[index - 1];
-    return pose && before ? way + Math.hypot(pose.x - before.x, pose.y - before.y) : way;
-  }, 0);
-};
-
 /** What a missile leaves behind: each piece stays where it came out, turned as the missile was. */
 export const createTrail = (
   art: TSceneArt,
   duration: number,
   poseAt: (time: number) => TPose | undefined,
-): TEffect => {
-  const way = measureWay(duration, poseAt);
-  // shortcut: evenly in time, so a little closer where it is slow; by the way itself if that shows.
-  const sprites = art.sprites.map((sprite) => {
-    const { emitter } = sprite;
-    if (!emitter?.spacing || way === 0) return sprite;
-    const interval = (duration * emitter.spacing) / way;
-    return { ...sprite, emitter: { ...emitter, interval } };
-  });
-  const { root, setTime } = createSprites(sprites, (name) => art.textures.get(name), {
+) => {
+  const { root, setTime } = createSprites(art.sprites, (name) => art.textures.get(name), {
     isOnce: true,
+    duration,
     poseAt: (time) => (time <= duration ? poseAt(time) : undefined),
   });
+  let time = 0;
+  let isFollowing = false;
   return {
     root,
-    update: createTimer(duration + TRAIL_TIME, (progress) => {
-      setTime(progress * (duration + TRAIL_TIME));
-    }),
+    /** Sets the time to the missile's own: one that starts between two frames is behind the effects. */
+    follow: (missileTime: number) => {
+      time = missileTime;
+      isFollowing = true;
+    },
+    update: (elapsed: number) => {
+      if (!isFollowing) time += elapsed;
+      isFollowing = false;
+      setTime(time);
+      return time < duration + TRAIL_TIME;
+    },
   };
 };
 

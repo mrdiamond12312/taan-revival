@@ -48,8 +48,14 @@ const GameDialog: React.FC<TGameDialogProps> = ({
     <dialog
       ref={dialogRef}
       aria-label={label}
-      className="m-auto max-h-none max-w-none scale-(--ui-scale) overflow-visible bg-transparent bg-no-repeat text-sm text-ink backdrop:bg-black/40"
-      style={{ width, height, backgroundImage: art && `url(${getUiUrl(art)})` }}
+      className="m-auto max-h-none max-w-none overflow-visible bg-transparent bg-no-repeat text-sm text-ink backdrop:bg-black/40"
+      style={{
+        width,
+        height,
+        // A match on a phone is drawn larger than some windows have room for.
+        scale: `min(var(--ui-scale), ${window.innerHeight / height})`,
+        backgroundImage: art && `url(${getUiUrl(art)})`,
+      }}
       onCancel={(event) => {
         // React decides when it is gone.
         event.preventDefault();

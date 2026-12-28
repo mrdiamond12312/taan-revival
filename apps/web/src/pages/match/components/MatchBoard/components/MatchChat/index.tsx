@@ -43,6 +43,17 @@ const MatchChat: React.FC = () => {
       aria-label={t('Chat')}
       className={`font-readable text-[13px]/[15px] text-black ${isOpen ? '' : 'pointer-events-none'}`}
     >
+      {/* For screens without an Enter key. */}
+      <button
+        type="button"
+        className="glass-button pointer-events-auto hidden pointer-coarse:block"
+        style={place(656, 4, 88, 36)}
+        onClick={() => {
+          setIsOpen(!isOpen);
+        }}
+      >
+        {t('Chat')}
+      </button>
       {isOpen && <img src={getUiUrl('chat-panel')} alt="" style={place(25, 165)} />}
       <div
         // Turned around, it stays at the newest line. Closed, it forgets that someone scrolled up.

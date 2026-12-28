@@ -15,7 +15,7 @@ const Ruler: React.FC = () => {
       width={SCREEN.width}
       height={RULER_HEIGHT}
       className="pointer-events-none absolute left-1/2 origin-top -translate-x-1/2 scale-(--ui-scale) bg-linear-to-b from-[#f3dca6] to-[#c79a58] text-xs font-bold text-ink"
-      style={{ top: `calc(50% + ${SCREEN.height / 2}px * var(--ui-scale))` }}
+      style={{ top: 'calc(50% + var(--screen-height) / 2 * var(--ui-scale))' }}
     >
       {getTicks(rulerParts, rulerSteps).map(({ at, value, kind }) => {
         // The lines at the ends would be cut in half.

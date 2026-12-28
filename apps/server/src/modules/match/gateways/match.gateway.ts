@@ -73,8 +73,10 @@ const toSummary = (room: TRoom): TRoomSummary => {
   return { id, name, mode, mapId, isPlaying, players: names, capacity: getRoomCapacity(room) };
 };
 
-/** How long a player who lost the connection keeps their place. */
+/** How long a player who lost the connection during a match keeps their place. */
 export const ABSENCE_LIMIT = 60_000;
+/** The same before a match, where the others wait for them: enough to load the page again. */
+export const ROOM_ABSENCE_LIMIT = 10_000;
 
 @WebSocketGateway(SOCKET_OPTIONS)
 export class MatchGateway
@@ -197,10 +199,13 @@ export class MatchGateway
     if (!room.isPlaying) this.announce(this.roomService.update(id, { isReady: false }));
     this.absences.set(
       id,
-      setTimeout(() => {
-        this.absences.delete(id);
-        this.removeFromRoom(id);
-      }, ABSENCE_LIMIT),
+      setTimeout(
+        () => {
+          this.absences.delete(id);
+          this.removeFromRoom(id);
+        },
+        room.isPlaying ? ABSENCE_LIMIT : ROOM_ABSENCE_LIMIT,
+      ),
     );
   }
 
@@ -489,6 +494,8 @@ export class MatchGateway
     ]);
     // Anyone may have left, or started it, while all this was read.
     if (this.roomService.getStartable(hostId) !== room) throw new WsException('The room changed');
+    // Readiness tells of everyone but the host.
+    if (!this.sockets.has(hostId)) throw new WsException('The host is away');
 
     const match = this.matchService.start(room, scene, terrain, friendships, soulBonuses);
     this.roomService.startPlaying(room);

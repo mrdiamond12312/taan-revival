@@ -24,18 +24,19 @@ const SIZE = { width: 200, height: 220 };
 /** The feet, from the top left of the picture. */
 const FEET = { x: 100, y: 170 };
 
-/** Milliseconds between two moves of someone who stands: often, as the user wished. */
-const REST = { min: 1000, extra: 3000 };
+/** Milliseconds between two moves of someone who stands: not too often, as the user wished. */
+const REST = { min: 5000, extra: 5000 };
 
 const draw = (
   context: CanvasRenderingContext2D,
   { parts, bones, textures }: TLook<HTMLImageElement | HTMLCanvasElement>,
   pose: TPose,
   time: number,
+  restTime: number,
 ) => {
   context.resetTransform();
   context.clearRect(0, 0, SIZE.width, SIZE.height);
-  for (const quad of collectCharacter(parts, bones, pose, pose.start + time)) {
+  for (const quad of collectCharacter(parts, bones, pose, time, restTime)) {
     const image = textures.get(quad.texture);
     if (!image) continue;
     const [a, b, c, d, x, y] = quad.matrix;
@@ -84,13 +85,15 @@ const Portrait: React.FC<TPortraitProps> = ({
     let current: { pose: TPose; from: number; to: number } | undefined;
     let request = requestAnimationFrame(function step(time) {
       if (!current || time >= current.to) {
-        const isResting = current?.pose !== stand;
-        const move = isResting ? undefined : moves[Math.floor(Math.random() * moves.length)];
+        const isMoveOver = current?.pose !== stand;
+        const move = isMoveOver ? undefined : moves[Math.floor(Math.random() * moves.length)];
         const duration = move ? move.frameDuration : REST.min + Math.random() * REST.extra;
         current = { pose: move ?? stand, from: time, to: time + duration };
       }
-      // Standing goes on where a move broke in: its blinks are up to 10 seconds apart.
-      draw(context, look, current.pose, current.pose === stand ? time : time - current.from);
+      // Only the clothes start over with a move: faces loop for up to 10 seconds, and would blink too often.
+      const restTime = stand.start + time;
+      const isResting = current.pose === stand;
+      draw(context, look, current.pose, isResting ? restTime : time - current.from, restTime);
       request = requestAnimationFrame(step);
     });
     return () => {

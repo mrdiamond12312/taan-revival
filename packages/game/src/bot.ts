@@ -11,7 +11,9 @@ import { ABILITY } from './equipment';
 import {
   CHARGE_PER_TURN,
   getGaugeItems,
+  getItem,
   getItemStrength,
+  getVolleyCount,
   hasNuke,
   ITEM_SLOTS,
   MAX_CHARGE,
@@ -29,7 +31,7 @@ import {
   type TTerrain,
 } from './match';
 import { applyAction } from './rules';
-import { distanceToBody, guessLanding, limitHit } from './shot';
+import { distanceToBody, findPower, guessLanding, limitHit } from './shot';
 import { getBonusShare, getExposedShare } from './statuses';
 import { isGround } from './terrain';
 import { getElevations, type TWeapon, WEAPONS } from './weapons';
@@ -174,6 +176,8 @@ const DANGER = 130;
 const HOLE_DEPTH = 45;
 /** On a slope this steep, in degrees, it also thinks of firing over its back. */
 const STEEP_SLOPE = 25;
+/** With no shot at anyone, it opens the way for one with at most so many, each worth so many pixels. */
+const DIG_THROUGH = { shots: 3, cost: 60 };
 /** The careful keep away this much more, and collectors go out of their way for boxes. */
 const TRAIT_SHARE = 1.8;
 /**
@@ -271,6 +275,12 @@ type TAimOptions = {
   isGuess?: boolean;
   /** Whose angle it would rather keep. */
   last?: TBotShot | undefined;
+  /** Only right at the enemies, which is quick, or only by the steps of angle and power. */
+  way?: 'straight' | 'steps';
+  /** Would rather come down from as high as it can. */
+  isSteep?: boolean;
+  /** How many shots it would fire at the ground in its way before the one that hits. */
+  digs?: number;
 };
 
 /** The best shot from here, with how far from an enemy it lands. */
@@ -280,7 +290,15 @@ const aim = (
   bot: TCharacter,
   skill: TSkill,
   trait: TBotTrait | undefined,
-  { care: wantedCare = 'plain', willUseSpecial = true, isGuess = false, last }: TAimOptions = {},
+  {
+    care: wantedCare = 'plain',
+    willUseSpecial = true,
+    isGuess = false,
+    last,
+    way,
+    isSteep = false,
+    digs = 0,
+  }: TAimOptions = {},
 ) => {
   const care = skill.getTimeSpent() < (wantedCare === 'fine' ? HURRY : 1) ? wantedCare : 'rough';
   const isRough = care === 'rough';
@@ -367,10 +385,19 @@ const aim = (
     const tooNear = Math.max(
       ...friends.map(
         (friend) =>
-          Math.max(0, danger - distanceToBody(point, friend)) * (friend === bot ? 1 : mateShare),
+          Math.max(
+            0,
+            danger - Math.min(...[point, ...point.holes].map((at) => distanceToBody(at, friend))),
+          ) * (friend === bot ? 1 : mateShare),
       ),
     );
-    return toEnemy + tooNear * 2 + Math.max(0, PASSING - point.clearance) - point.boxes * boxWorth;
+    return (
+      toEnemy +
+      tooNear * 2 +
+      Math.max(0, PASSING - point.clearance) +
+      point.digs * DIG_THROUGH.cost -
+      point.boxes * boxWorth
+    );
   };
   /** How much worse a shot gets with mistakes as this bot makes them: a bounce makes them larger. */
   const getDoubt = (facing: 1 | -1, elevation: number, power: number, miss: number): number => {
@@ -387,7 +414,15 @@ const aim = (
   const consider = (facing: 1 | -1, elevation: number, power: number) => {
     const angle = toAngle(elevation, facing);
     const shooter = { ...bot, facing };
-    const point = guessLanding(state, terrain, shooter, weapon, shot, { angle, power }, isGuess);
+    const point = guessLanding(
+      state,
+      terrain,
+      shooter,
+      weapon,
+      shot,
+      { angle, power },
+      { isGuess, digs },
+    );
     if (!point) return;
     if (needsBox && point.boxes > 0) {
       const isSafe = !point.isHit || friends.every((c) => distanceToBody(point, c) > danger);
@@ -402,7 +437,8 @@ const aim = (
     const liked = isSpread
       ? Math.min(highest, Math.max(lowest, wantedSpread))
       : lowest + (highest - lowest) * wantedHeight;
-    const wanted = last?.facing === facing ? last.elevation : liked;
+    const kept = last?.facing === facing ? last.elevation : liked;
+    const wanted = isSteep ? highest : kept;
     let rank = miss + (Math.abs(elevation - wanted) / (highest - lowest)) * skill.angleWorth;
     const known = tries.get(`${facing} ${elevation}`);
     // Only for those that would be chosen without it, as it takes time.
@@ -427,7 +463,19 @@ const aim = (
     if (last?.facing === facing && last.elevation >= lowest && last.elevation <= highest) {
       elevations.push(last.elevation);
     }
-    for (const elevation of elevations) {
+    // Right at each enemy: a gap in the ground may be narrower than the steps of angle and power.
+    const straight = way === 'steps' ? 0 : skill.angles * 2;
+    for (let step = 0; step < straight; step++) {
+      if (best && skill.getTimeSpent() >= OVERTIME) break;
+      const elevation = lowest + ((highest - lowest) * (step + mood)) / straight;
+      const shooter = { ...bot, facing };
+      for (const enemy of enemies) {
+        const angle = toAngle(elevation, facing);
+        const power = findPower(shooter, weapon, shot, state.wind, angle, enemy);
+        if (power !== undefined) consider(facing, elevation, power);
+      }
+    }
+    for (const elevation of way === 'straight' ? [] : elevations) {
       if (best && skill.getTimeSpent() >= OVERTIME) break;
       for (let power = 0.15; power <= 1; power += powerStep) consider(facing, elevation, power);
     }
@@ -525,13 +573,12 @@ const findWalk = (
   /** Only to a place at least this good. */
   wanted = Infinity,
 ): TMatchAction | undefined => {
-  let best: { walk: TMatchAction; miss: number } | undefined;
   const footing = skill.digWorth > 0 ? getFooting(state, terrain, bot, skill) : 0;
+  const places: { walk: TMatchAction; there: TCharacter; after: TMatchState }[] = [];
   // The nearest first, until one is good enough. A way that ends in a hole is not tried further.
   const open = new Set<1 | -1>([1, -1]);
-  for (const distance of skill.walks.filter((walk) => walk <= bot.stamina)) {
-    // There is no shot to save time for when nothing can be hit from here.
-    if (skill.getTimeSpent() >= (missHere <= HARMLESS ? HURRY : 1)) break;
+  const walks = [...skill.walks.filter((walk) => walk < bot.stamina), bot.stamina];
+  for (const distance of walks.filter((walk) => walk > 0)) {
     for (const direction of [...open]) {
       const walk: TMatchAction = { type: 'move', direction, distance };
       // Walking never changes the terrain, so it can be tried out.
@@ -549,12 +596,20 @@ const findWalk = (
         continue;
       }
       if (footing > 0 && getFooting(tried.state, terrain, there, skill) < footing) continue;
+      places.push({ walk, there, after: tried.state });
+    }
+  }
+  let best: { walk: TMatchAction; miss: number } | undefined;
+  for (const way of ['straight', 'steps'] as const) {
+    for (const { walk, there, after } of places) {
+      // There is no shot to save time for when nothing can be hit from here.
+      if (skill.getTimeSpent() >= (missHere <= HARMLESS ? HURRY : 1)) break;
       const miss =
-        aim(tried.state, terrain, there, skill, trait, { care: 'rough', isGuess: true })?.miss ??
+        aim(after, terrain, there, skill, trait, { care: 'rough', isGuess: true, way })?.miss ??
         Infinity;
       if (miss < (best?.miss ?? missHere - WORTH_WALKING)) best = { walk, miss };
+      if (best && best.miss <= skill.near) return best.walk;
     }
-    if (best && best.miss <= skill.near) return best.walk;
   }
   if (wanted < Infinity) return best && best.miss <= wanted ? best.walk : undefined;
   if (best || missHere < Infinity) return best?.walk;
@@ -747,7 +802,7 @@ const rehearse = (
   { tries, effort }: { tries: readonly TTry[]; effort: number },
   trait: TBotTrait | undefined,
   skill: TSkill,
-): TTry | undefined => {
+): (TTry & { worth: number }) | undefined => {
   const { rehearsals, rehearsedMissiles, replies } = skill;
   const affordable = Math.min(rehearsals, Math.floor(rehearsedMissiles / effort));
   if (affordable < 2) return undefined;
@@ -802,7 +857,66 @@ const rehearse = (
     const reply = one.after ? playReply(one.after.state, one.after.terrain, bot.team, skill) : 0;
     return { ...one, worth: one.worth + one.threat - Math.max(one.threat, reply) };
   });
-  return (pick(answered) ?? first).tried;
+  const { tried, worth } = pick(answered) ?? first;
+  return { ...tried, worth };
+};
+
+/** Pixels to step aside on a peg or an edge, where that is enough to lean otherwise by so many degrees. */
+const TIPTOE = { steps: [1, 2, 3], tilt: 10, worth: 50 };
+/** How many shots it plays out at each of these places. */
+const TIPTOE_REHEARSALS = 4;
+/** The elevation from which a shot comes down on whoever it dropped before. */
+const STEEP = 85;
+
+/**
+ * A step aside, and a shot from there that comes down steeply: whoever loses the ground to the first
+ * volley falls to the next below, and only a steep shot is still right for the volleys after it. The
+ * user's idea. Only for whoever makes no mistakes, which such a shot makes large.
+ */
+const comeDown = (
+  state: TMatchState,
+  terrain: TTerrain,
+  bot: TCharacter,
+  { tries, effort, weapon }: { tries: readonly TTry[]; effort: number; weapon: TWeapon },
+  trait: TBotTrait | undefined,
+  skill: TSkill,
+): TMatchAction[] | undefined => {
+  if (skill.angleError > 0 || planShot(bot, weapon).starts.length < 2) return undefined;
+  const places = ([1, -1] as const).flatMap((direction) =>
+    TIPTOE.steps
+      .filter((distance) => distance <= bot.stamina)
+      .flatMap((distance) => {
+        const walk: TMatchAction = { type: 'move', direction, distance };
+        const tried = applyAction(state, terrain, walk);
+        const there = tried.ok ? tried.state.characters.find(({ id }) => id === bot.id) : undefined;
+        if (!tried.ok || !there || !isAlive(there) || there.y - bot.y > HOLE_DEPTH) return [];
+        if (Math.abs(there.slope - bot.slope) < TIPTOE.tilt) return [];
+        const [, highest] = getElevations(weapon, Math.abs(there.slope), 1, bot.abilities);
+        return [{ walk, there, after: tried.state, off: Math.abs(highest - STEEP) }];
+      })
+      .sort((one, other) => one.off - other.off)
+      .slice(0, 1),
+  );
+  if (places.length === 0) return undefined;
+  const light: TSkill = {
+    ...skill,
+    rehearsals: TIPTOE_REHEARSALS,
+    // No more than these, and no small changes to them.
+    rehearsedMissiles: effort * TIPTOE_REHEARSALS,
+    replies: 0,
+  };
+  const here = rehearse(state, terrain, bot, { tries, effort }, trait, light);
+  let worth = (here?.worth ?? -Infinity) + TIPTOE.worth;
+  let plan: TMatchAction[] | undefined;
+  for (const { walk, there, after } of places) {
+    const steep = aim(after, terrain, there, light, trait, { way: 'straight', isSteep: true });
+    if (!steep || steep.miss > skill.near) continue;
+    const shot = rehearse(after, terrain, there, steep, trait, light);
+    if (!shot || shot.worth <= worth) continue;
+    worth = shot.worth;
+    plan = [walk, shot.action];
+  }
+  return plan;
 };
 
 /** Ground this near, to each side, is what keeps someone in a hole from firing out of it. */
@@ -898,11 +1012,8 @@ const leavePit = (...[state, terrain, bot, skill, trait]: Parameters<typeof digO
   return undefined;
 };
 
-/**
- * What a bot whose turn it is does next. Changes nothing. Ask again with the new state after
- * each action that does not end the turn. `random` gives 0 to 1, as `Math.random` does.
- */
-export const chooseBotAction = (
+/** What a bot does next, or all of it to the end of its turn. */
+const decide = (
   state: TMatchState,
   terrain: TTerrain,
   level: TBotLevel = 'normal',
@@ -912,7 +1023,7 @@ export const chooseBotAction = (
   lastShot?: TBotShot,
   /** The share of its time to think that is gone. Without it, it takes as long as it needs. */
   getTimeSpent: () => number = () => 0,
-): TMatchAction => {
+): TMatchAction | TMatchAction[] => {
   const bot = state.characters.find(({ id }) => id === state.activeId);
   if (!bot) return { type: 'pass' };
   const skill: TSkill = { ...SKILLS[level], getTimeSpent };
@@ -983,19 +1094,35 @@ export const chooseBotAction = (
     best = aim(state, terrain, bot, skill, trait, { care: 'fine', willUseSpecial: false, last });
   }
   if (!best) return { type: 'pass' };
-  if (level !== 'easy' && best.miss > HARMLESS && best.forBoxes) {
-    best = { ...best, ...best.forBoxes, tries: [] };
+  let isOpening = false;
+  if (best.miss > HARMLESS) {
+    const helper = level === 'easy' ? undefined : findHelper(state, terrain, bot, skill, trait);
+    if (helper !== undefined) return { type: 'use', slot: helper };
+    const through = aim(state, terrain, bot, skill, trait, {
+      willUseSpecial: false,
+      last,
+      digs: DIG_THROUGH.shots,
+    });
+    if (through && through.miss <= HARMLESS + DIG_THROUGH.shots * DIG_THROUGH.cost) {
+      best = through;
+      isOpening = true;
+    } else if (level !== 'easy' && best.forBoxes) best = { ...best, ...best.forBoxes, tries: [] };
   }
 
   if (skill.replies > 0 && !isEnough && !isHurried()) {
     const space = findSpace(state, terrain, bot, skill, trait, best.miss);
     if (space) return space;
   }
-  if (isGlance && best.tries.length === 0 && !best.forBoxes) {
+  if (isGlance && !isOpening && best.tries.length === 0 && !best.forBoxes) {
     const better = aim(state, terrain, bot, skill, trait, { willUseSpecial: !isCharged, last });
     if (better && better.miss <= Math.max(best.miss, skill.near)) best = better;
   }
-  const perfect = rehearse(state, terrain, bot, best, trait, skill);
+  if (!isOpening && best.miss <= skill.near) {
+    const plan = comeDown(state, terrain, bot, best, trait, skill);
+    if (plan) return plan;
+  }
+  // What it does now says nothing about the way it opens.
+  const perfect = isOpening ? undefined : rehearse(state, terrain, bot, best, trait, skill);
   if (perfect) best = { ...best, ...perfect };
 
   const { action, elevation } = best;
@@ -1014,6 +1141,32 @@ export const chooseBotAction = (
   };
 };
 
+/**
+ * What a bot whose turn it is does next. Changes nothing. Ask again with the new state after
+ * each action that does not end the turn. `random` gives 0 to 1, as `Math.random` does.
+ */
+export const chooseBotAction = (...args: Parameters<typeof decide>): TMatchAction =>
+  [decide(...args)].flat()[0] ?? { type: 'pass' };
+
+/** The slot of an item that makes a hit of a shot that has none: more shots that dig on, or one that homes in. */
+const findHelper = (
+  state: TMatchState,
+  terrain: TTerrain,
+  bot: TCharacter,
+  skill: TSkill,
+  trait: TBotTrait | undefined,
+): number | undefined => {
+  if (bot.usedItems.length >= skill.items) return undefined;
+  const slot = bot.items.findIndex((item) => {
+    if (!item || skill.getTimeSpent() >= 1) return false;
+    if (getVolleyCount(item) === 1 && !getItem(item)?.isHoming && !hasNuke([item])) return false;
+    const helped = { ...bot, usedItems: [...bot.usedItems, item] };
+    const shot = aim(state, terrain, helped, skill, trait, { willUseSpecial: false });
+    return shot !== undefined && shot.miss <= skill.near;
+  });
+  return slot < 0 ? undefined : slot;
+};
+
 /** More than any turn needs: a bot that never makes up its mind passes. */
 const MOST_ACTIONS = 20;
 
@@ -1028,9 +1181,10 @@ export const chooseBotTurn = (
   const actions: TMatchAction[] = [];
   let current = state;
   while (actions.length < MOST_ACTIONS) {
-    const action = chooseBotAction(current, terrain, ...rest);
-    actions.push(action);
-    if (action.type === 'shoot' || action.type === 'pass') return actions;
+    const next = [decide(current, terrain, ...rest)].flat();
+    actions.push(...next);
+    const action = next.at(-1);
+    if (!action || action.type === 'shoot' || action.type === 'pass') return actions;
     const result = applyAction(current, terrain, action);
     if (!result.ok || result.state.winner || result.state.turn !== state.turn) return actions;
     current = result.state;

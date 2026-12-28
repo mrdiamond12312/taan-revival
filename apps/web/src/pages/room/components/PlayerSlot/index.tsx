@@ -2,6 +2,7 @@ import { getForm, getWeaponName, type TRoomPlayer } from '@taan/game';
 
 import GameButton from '@/components/GameButton';
 import GuildBar from '@/components/GuildBar';
+import IconButton from '@/components/IconButton';
 import ItemIcon from '@/components/ItemIcon';
 import LevelBadge from '@/components/LevelBadge';
 import Portrait from '@/components/Portrait';
@@ -16,6 +17,8 @@ type TPlayerSlotProps = {
   left: number;
   top: number;
   onKick?: () => void;
+  onAddFriend?: () => void;
+  onInfo?: () => void;
   onLevel?: () => void;
   onWeapon?: () => void;
   onGear?: (change: { hasSet?: boolean; hasRing?: boolean }) => void;
@@ -33,6 +36,8 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
   left,
   top,
   onKick,
+  onAddFriend,
+  onInfo,
   onLevel,
   onWeapon,
   onGear,
@@ -40,6 +45,9 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
   const isRed = player.team === 1;
   const color = isRed ? 'red' : 'blue';
   const statusTop = player.guild ? 44 : 24;
+  const nameLeft = player.level ? 36 : 10;
+  const feet = isRed ? 71 : 135;
+  const addFriendLeft = onKick ? 164 : 185;
   return (
     <li
       style={{
@@ -48,7 +56,10 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
       }}
     >
       {player.level && <LevelBadge level={player.level} style={place(-4, -7)} />}
-      <strong className="truncate text-white" style={place(player.level ? 36 : 10, 1, 144)}>
+      <strong
+        className="truncate text-white"
+        style={place(nameLeft, 1, onAddFriend ? addFriendLeft - nameLeft - 2 : 144)}
+      >
         {player.name}
       </strong>
       {player.guild && (
@@ -60,7 +71,7 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
         outfit={player.outfit}
         dyes={player.dyes}
         sex={player.sex}
-        x={isRed ? 71 : 135}
+        x={feet}
         y={186}
         isFlipped={isRed}
       />
@@ -70,6 +81,16 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
         isFlipped={!isRed}
         style={place(isRed ? 83 : -5, 88)}
       />
+      {onInfo && (
+        <button
+          type="button"
+          aria-label={t('View info of {name}', { name: player.name })}
+          title={t('View info of {name}', { name: player.name })}
+          className="cursor-pointer rounded hover:bg-white/20"
+          style={place(feet - 45, 66, 90, 126)}
+          onClick={onInfo}
+        />
+      )}
       {onWeapon && (
         <button
           type="button"
@@ -129,6 +150,14 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
             </button>
           );
         })}
+      {onAddFriend && (
+        <IconButton
+          icon="add"
+          label={t('Add {name} as a friend', { name: player.name })}
+          style={place(addFriendLeft, 2, 17, 17)}
+          onClick={onAddFriend}
+        />
+      )}
       {onKick && (
         <GameButton
           art="kick"

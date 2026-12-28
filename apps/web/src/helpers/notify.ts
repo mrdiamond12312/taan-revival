@@ -8,7 +8,7 @@ const getLayer = (): HTMLElement => {
   layer.popover = 'manual';
   layer.role = 'status';
   layer.className =
-    'pointer-events-none top-2 h-auto w-full origin-top scale-(--ui-scale) overflow-visible bg-transparent';
+    'pointer-events-none top-2 h-auto w-full origin-top scale-[max(var(--ui-scale),0.8)] overflow-visible bg-transparent';
   document.body.append(layer);
   return layer;
 };

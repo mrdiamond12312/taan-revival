@@ -91,6 +91,8 @@ export type TPose = {
 
 const STAND_POSE = 0;
 const LIE_POSE = 4;
+/** What only clothes have pictures for, the skeleton standing: see `getMoves`. */
+const MOVE_POSES = [1, 2, 3];
 /** Arms up, and down on the hands. */
 const WIN_POSE = 25;
 const LOSE_POSE = 26;
@@ -127,7 +129,7 @@ const getDuration = (node: TSceneNode): number =>
 /** What someone does now and then while standing: each outfit has moves of its own. */
 export const getMoves = (parts: readonly TOutfitPart[]): TPose[] => {
   const clothes = parts.find(({ type }) => type === PART.clothes);
-  return [1, 2, 3].flatMap((id) => {
+  return MOVE_POSES.flatMap((id) => {
     const nodes = clothes?.poses[id];
     if (!nodes) return [];
     const duration = Math.max(...nodes.map(({ node }) => getDuration(node)));
@@ -194,12 +196,16 @@ const getBaseDepth = ({ slot, node }: TPoseNode): number =>
 /** The client draws characters facing left, with the ground at the origin. */
 const FACING_RIGHT: TMatrix = [-1, 0, 0, 1, 0, 0];
 
-/** What a character shows at a time, the furthest first, facing right with its feet at the origin. */
+/**
+ * What a character shows at a time, the furthest first, facing right with its feet at the origin.
+ * What has no picture for the pose, like a face during a move, goes on by `restTime`.
+ */
 export const collectCharacter = (
   parts: readonly TOutfitPart[],
   bones: readonly TBonePose[][],
   { pose: id, face }: Pick<TPose, 'pose' | 'face'>,
   time: number,
+  restTime = time,
 ): TQuad[] => {
   const hasHat = parts.some(
     ({ type, poses }) =>
@@ -215,25 +221,28 @@ export const collectCharacter = (
       .reduce(multiply);
   };
   const places = bones.map((_, bone) => placeBone(bone));
+  const plain = id === STAND_POSE || MOVE_POSES.includes(id) ? STAND_POSE : LIE_POSE;
   return parts
     .flatMap(({ type, poses }) => {
-      // Something without the pose keeps the plain one of its kind: lying, any pose, or a face.
-      const lying = id === STAND_POSE ? undefined : poses[LIE_POSE];
+      // Something without the pose keeps the plain one of its kind: standing or lying, any pose, or a face.
+      const usual = poses[plain];
       const own = poses[id] ?? poses[SAME_CLOTHES[id] ?? id];
       // Without one for the pose, the weapon is still on the back.
       const nodes =
         type === PART.weapon
-          ? (poses[id] ?? lying)
-          : (own ?? poses[face] ?? lying ?? poses[STAND_POSE] ?? poses[CALM_FACE]);
+          ? (poses[id] ?? usual)
+          : (own ?? poses[face] ?? usual ?? poses[STAND_POSE] ?? poses[CALM_FACE]);
+      const at = nodes === poses[id] ? time : restTime;
       return (nodes ?? [])
         .filter(({ slot }) => type !== PART.hair || !hidden.has(slot))
         .flatMap((piece) => {
           const place = places[piece.bone];
           if (!place) return [];
           const base = getBaseDepth(piece);
-          return collectQuads(piece.node, time, true, multiply(FACING_RIGHT, place)).map(
-            (quad) => ({ ...quad, depth: quad.depth + base }),
-          );
+          return collectQuads(piece.node, at, true, multiply(FACING_RIGHT, place)).map((quad) => ({
+            ...quad,
+            depth: quad.depth + base,
+          }));
         });
     })
     .sort((one, other) => other.depth - one.depth);

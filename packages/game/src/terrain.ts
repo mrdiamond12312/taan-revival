@@ -9,6 +9,10 @@ export const isGround = ({ width, height, cells }: TTerrain, x: number, y: numbe
   return cells[row * width + column] !== TERRAIN.AIR;
 };
 
+/** Ground that no hole takes away. */
+export const isSolid = ({ width, cells }: TTerrain, x: number, y: number): boolean =>
+  cells[Math.floor(y) * width + Math.floor(x)] === TERRAIN.SOLID;
+
 /** Pixels around a point that tell which way the ground there faces. */
 const NORMAL_RANGE = 6;
 /** Away from the ground around a point, one pixel long; straight up where it is the same all around. */

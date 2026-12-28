@@ -12,6 +12,7 @@ import { getUiUrl } from '@/constants/ui-art';
 import { place } from '@/helpers/place';
 import { t } from '@/helpers/translate';
 import PlayerSlot from '@/pages/room/components/PlayerSlot';
+import { useAddFriend, useFriends } from '@/services/friends/services';
 
 /** Where the slots of each team are: two rows of two. Blue is on the left. */
 const SLOT_COLUMNS = { 1: [539, 753], 2: [66, 279] } as const;
@@ -32,6 +33,7 @@ type TTeamSlotsProps = {
   isDisabled: boolean;
   onChange: (change: TRoomUpdate) => void;
   onChooseWeapon: (botId: string) => void;
+  onInfo: (playerId: string) => void;
 };
 
 /** The places of a team. The host closes and opens the empty ones, and puts bots there. */
@@ -42,7 +44,10 @@ const TeamSlots: React.FC<TTeamSlotsProps> = ({
   isDisabled,
   onChange,
   onChooseWeapon,
+  onInfo,
 }) => {
+  const friends = useFriends().data?.friends;
+  const addFriend = useAddFriend();
   const isHost = room.hostId === playerId;
   const isMission = room.mode === 'mission';
   // Scarecrows have that side.
@@ -84,6 +89,24 @@ const TeamSlots: React.FC<TTeamSlotsProps> = ({
               isHost && player.botLevel
                 ? () => {
                     onChooseWeapon(player.id);
+                  }
+                : undefined
+            }
+            onInfo={
+              player.botLevel
+                ? undefined
+                : () => {
+                    onInfo(player.id);
+                  }
+            }
+            onAddFriend={
+              // Not before it is known who is a friend already.
+              friends &&
+              !player.botLevel &&
+              player.id !== playerId &&
+              !friends.some(({ id }) => id === player.id)
+                ? () => {
+                    addFriend.mutate(player.name);
                   }
                 : undefined
             }

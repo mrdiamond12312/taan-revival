@@ -87,7 +87,8 @@ const OptionsDialog: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           <option value="original">1024 x 768</option>
           <option value="fit">{t('Fit the window')}</option>
         </select>
-        {check(t('Full screen'), isFullscreen, 76, toggleFullscreen)}
+        {/* An iPhone has none for pages. */}
+        {document.fullscreenEnabled && check(t('Full screen'), isFullscreen, 76, toggleFullscreen)}
         {line(102)}
 
         {title(t('Music'), 108)}

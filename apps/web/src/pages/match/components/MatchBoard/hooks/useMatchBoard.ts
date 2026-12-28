@@ -30,8 +30,6 @@ export type TMatchBoardProps = {
 };
 
 const SCREEN_WIDTH = 1024;
-/** At the slowest. */
-const LOOK_STEP = 16;
 /** Pixels of the original's screen next to its edges where the mouse moves the view. Measured. */
 const EDGE = 64;
 /** Pixels a millisecond for each step of the setting: at the middle one, 650 a second as in the original. */
@@ -46,13 +44,11 @@ const CONTROL_KEYS: Partial<Record<string, TControl>> = {
   ArrowRight: 'right',
   ArrowUp: 'up',
   ArrowDown: 'down',
+  KeyA: 'left',
+  KeyD: 'right',
+  KeyW: 'up',
+  KeyS: 'down',
   Space: 'fire',
-};
-const LOOK_KEYS: Partial<Record<string, [number, number]>> = {
-  KeyA: [-1, 0],
-  KeyD: [1, 0],
-  KeyW: [0, -1],
-  KeyS: [0, 1],
 };
 const ITEM_KEYS = ['F1', 'F2', 'F3', 'F4'];
 const SPECIAL_KEY = 'KeyX';
@@ -75,6 +71,8 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
   const [loadedShare, setLoadedShare] = useState(0);
   const viewRef = useRef<SVGRectElement>(null);
   const pressedRef = useRef({ x: 0, y: 0 });
+  /** The finger or mouse that looks around, and where it was last: others may hold buttons. */
+  const dragRef = useRef<{ id: number; x: number; y: number }>(undefined);
   /** At which edges the mouse is: -1, 0 or 1 each way. `scale` is how large the screen is drawn. */
   const edgeRef = useRef({ x: 0, y: 0, scale: 1 });
   const settings = useSettings();
@@ -141,6 +139,8 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
         onCamera: ({ x, y }) => {
           viewRef.current?.setAttribute('x', String(x));
           viewRef.current?.setAttribute('y', String(y));
+          // Less than the original's on a phone.
+          viewRef.current?.setAttribute('height', String(app.screen.height));
         },
       });
       const prediction = createPrediction(playerId, scene.getTerrain);
@@ -255,18 +255,14 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
 
   useEffect(() => {
     if (!stage) return;
-    const { controls, lookAround } = stage;
+    const { controls } = stage;
     const onKeyDown = (event: KeyboardEvent) => {
       if (!isGameKey(event)) return;
       const control = CONTROL_KEYS[event.code];
-      const look = LOOK_KEYS[event.code];
       if (control) {
         event.preventDefault();
         // A refused action lets go of the key; repeating must not press it again.
         if (!event.repeat) controls.press(control);
-      } else if (look) {
-        const step = LOOK_STEP * getSettings().scrollSpeed;
-        lookAround(look[0] * step, look[1] * step);
       } else if (ITEM_KEYS.includes(event.code)) {
         // F1 and F3 are the browser's help and search.
         event.preventDefault();
@@ -354,6 +350,7 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
     onPointerDown: (event: React.PointerEvent) => {
       event.currentTarget.setPointerCapture(event.pointerId);
       pressedRef.current = { x: event.clientX, y: event.clientY };
+      dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
     },
     onPointerUp: (event: React.PointerEvent) => {
       const { x, y } = pressedRef.current;
@@ -370,7 +367,13 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
       stage.controls.haunt(place);
     },
     onPointerMove: (event: React.PointerEvent) => {
-      if (event.buttons === 1) stage?.lookAround(-event.movementX, -event.movementY);
+      const last = dragRef.current;
+      if (event.buttons !== 1 || last?.id !== event.pointerId) return;
+      // Not `movementX`, which browsers on phones leave out or count in other pixels.
+      const { clientX: x, clientY: y, currentTarget: screen } = event;
+      const scale = screen.clientWidth / screen.getBoundingClientRect().width;
+      stage?.lookAround((last.x - x) * scale, (last.y - y) * scale);
+      dragRef.current = { ...last, x, y };
     },
   };
 };

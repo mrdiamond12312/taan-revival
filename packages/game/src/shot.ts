@@ -15,7 +15,7 @@ import { MONSTERS } from './missions';
 import { dropCharacter, endFalls, getHeightAt, type TFalls } from './movement';
 import { drawRandom } from './random';
 import { getBonusShare, getExposedShare, getPoisonStacks, inflict, stackPoison } from './statuses';
-import { applyCrater, getNormal, isGround } from './terrain';
+import { applyCrater, getNormal, isGround, isInCrater, isSolid } from './terrain';
 import {
   FULL_SPEED,
   getHurtShare,
@@ -333,7 +333,18 @@ const fly = (
   terrain: TTerrain,
   missile: TMissile,
   falls: TFalls,
-  { step = 1, dugAt = 0 } = {},
+  {
+    step = 1,
+    dugAt = 0,
+    from = 0,
+    holes = [],
+  }: {
+    step?: number;
+    dugAt?: number;
+    /** Goes on from this time on its way, as if these holes were there. */
+    from?: number;
+    holes?: readonly TCrater[];
+  } = {},
 ): TFlight => {
   const bodies = state.characters.filter(isAlive).map((c) => {
     const { x, y, radius, halfWidth, halfHeight } = shapeOf(c);
@@ -349,8 +360,10 @@ const fly = (
     return toSide * toSide + down * down <= body.radius * body.radius;
   };
   // It starts inside the shooter, and whoever shares that place: they are safe until it has left.
-  const start = missile.positionAt(0);
-  const leaving = new Set(bodies.filter((body) => isTouched(start, body, 0)));
+  const start = missile.positionAt(from);
+  const leaving = new Set(bodies.filter((body) => isTouched(start, body, from)));
+  const isDug = ({ x, y }: TPoint) =>
+    holes.some((hole) => isInCrater(hole, Math.floor(x), Math.floor(y))) && !isSolid(terrain, x, y);
   const caught: TFlight['caught'] = [];
   const boxes = new Set(state.boxes);
   const shooter = state.characters.find(({ id }) => id === state.activeId);
@@ -360,7 +373,7 @@ const fly = (
   const bounces = missile.bounces?.filter(({ at }) => missile.delay + at < dugAt) ?? [];
   let positionAt = bounces.at(-1)?.positionAt ?? bounce?.leave ?? missile.positionAt;
   // Nothing is made anew in here: bots follow hundreds of shots before each of theirs.
-  for (let duration = step; ; duration += step) {
+  for (let duration = from + step; ; duration += step) {
     const point = positionAt(duration);
     for (const box of boxes) {
       const x = box.x - point.x;
@@ -389,7 +402,7 @@ const fly = (
         blast = getBlast(point, { x: body.character.x, y });
       }
     }
-    if (!isHit && isGround(terrain, point.x, point.y)) {
+    if (!isHit && isGround(terrain, point.x, point.y) && !isDug(point)) {
       if (bounce && bounces.length < bounce.most) {
         // With larger steps it goes back to the first touch: a few pixels off are many where it lands.
         for (let back = 1; back < step; back++) {
@@ -437,9 +450,61 @@ const findClearance = ({ positionAt, duration }: TFlight, bodies: TCharacter[]):
   return nearest;
 };
 
+/** Whether two missiles of a shot fly along the same line, one behind the other. */
+const isSameWay = (one: TLaunch, other: TLaunch | undefined): boolean =>
+  one.offset === other?.offset &&
+  one.extraPower === other.extraPower &&
+  one.phase === other.phase &&
+  one.wave?.phase === other.wave?.phase;
+
+/**
+ * The power with which a shot at this angle goes right through a body, if the ground lets it.
+ * Undefined when it cannot, or for missiles that fly no plain arc.
+ */
+export const findPower = (
+  shooter: TCharacter,
+  weapon: TWeapon,
+  { missiles, isNuke }: TShot,
+  wind: number,
+  angle: number,
+  target: TCharacter,
+): number | undefined => {
+  const isPlainArc = isNuke || !(weapon.curl ?? weapon.bounce ?? weapon.hang);
+  if (!isPlainArc) return undefined;
+  const from = getMuzzle(shooter);
+  const shape = shapeOf(target);
+  const across = target.x + shape.x - from.x;
+  const up = from.y - target.y - shape.y;
+  const [cos, sin] = [Math.cos((angle * Math.PI) / 180), Math.sin((angle * Math.PI) / 180)];
+  const push = getWindPush(isNuke ? NUKE_FLIGHT : weapon, wind);
+  // Seen from the line of the shot, only the gravity and the wind bring it to the target.
+  const squared = (2 * (across * sin - up * cos)) / (push * sin + GRAVITY * cos);
+  if (!(squared > 0)) return undefined;
+  const speed =
+    ((across - (push * squared) / 2) * cos + (up + (GRAVITY * squared) / 2) * sin) /
+    Math.sqrt(squared);
+  const power = speed / FULL_SPEED - (missiles.find(({ offset }) => offset === 0)?.extraPower ?? 0);
+  return power > 0 && power <= 1 ? power : undefined;
+};
+
+/** Pixels from an enemy at which it need not dig on to get nearer. */
+const DUG_NEAR = 20;
+
+type TGuess = TPoint & {
+  isHit: boolean;
+  boxes: number;
+  share: number;
+  clearance: number;
+  /** Where those before it explode, which open its way. */
+  holes: TPoint[];
+  /** How many shots just like it come before, to open the way for this one. */
+  digs: number;
+};
+
 /**
  * Where the middle missile of a shot would hit, what its flight does to the damage, how many boxes it
- * catches, and how near it comes to a teammate.
+ * catches, and how near it comes to a teammate. Those that fly the same way go on through the holes of
+ * the ones before: it is the one that gets nearest to an enemy.
  */
 export const guessLanding = (
   state: TMatchState,
@@ -448,28 +513,68 @@ export const guessLanding = (
   weapon: TWeapon,
   shot: TShot,
   { angle, power }: { angle: number; power: number },
-  /** Good enough to compare places, not to fire: a boomerang may cut a corner. */
-  isGuess = false,
-): (TPoint & { isHit: boolean; boxes: number; share: number; clearance: number }) | undefined => {
+  {
+    isGuess = false,
+    digs: mostDigs = 0,
+  }: {
+    /** Good enough to compare places, not to fire: a boomerang may cut a corner. */
+    isGuess?: boolean;
+    /** With at most so many shots before it on the same way. */
+    digs?: number;
+  } = {},
+): TGuess | undefined => {
   const enemies = state.characters.filter((c) => isAlive(c) && c.team !== shooter.team);
   // Only this one: a volley may have twenty more.
   const middle = shot.missiles.find(({ offset }) => offset === 0) ?? shot.missiles[0];
   const aimed = { ...shot, missiles: middle ? [middle] : [] };
   const [missile] = launch(shooter, weapon, aimed, angle, power, state.wind, () => enemies);
-  const flight =
-    missile &&
-    fly(state, terrain, missile, new Map(), {
-      // One that turns back has to pass close by corners.
-      step: weapon.curl && !isGuess ? 1 : GUESS_STEP,
-    });
-  if (!flight) return undefined;
-  const { caught, isHit, blast } = flight;
+  if (!missile) return undefined;
+  // One that turns back has to pass close by corners.
+  const step = weapon.curl && !isGuess ? 1 : GUESS_STEP;
+  let flight = fly(state, terrain, missile, new Map(), { step });
+  // Off the ground each goes its own way.
+  const inLine =
+    weapon.bounce && !shot.isNuke ? [] : shot.missiles.filter((one) => isSameWay(one, middle));
+  const measure = ({ blast }: TFlight) =>
+    Math.min(...enemies.map((enemy) => distanceToBody(blast, enemy)));
+  const holes: TCrater[] = [];
+  const caughtIds = new Set(flight.caught.map(({ boxId }) => boxId));
+  let used = 0;
+  let nearest = flight.isHit ? measure(flight) : 0;
+  let last = flight;
+  while (nearest > DUG_NEAR && holes.length + 1 < inLine.length * (mostDigs + 1)) {
+    const { x, y } = last.blast;
+    const crater = inLine[holes.length % inLine.length]?.crater ?? shot.crater;
+    holes.push({ ...crater, x: Math.round(x), y: Math.round(y) });
+    const next = fly(state, terrain, missile, new Map(), { step, from: last.duration, holes });
+    // Lost, or at ground that never breaks.
+    if (!next.isHit || next.duration <= last.duration + step) break;
+    for (const { boxId } of next.caught) caughtIds.add(boxId);
+    const distance = measure(next);
+    if (distance < nearest) {
+      nearest = distance;
+      flight = next;
+      used = holes.length;
+    }
+    last = next;
+  }
+  const { isHit, blast } = flight;
   const team = state.characters.filter(
     (c) => isAlive(c) && c.team === shooter.team && c.id !== shooter.id,
   );
   const clearance = findClearance(flight, team);
-  const share = getMissileShare(weapon, shot, flight);
-  return { ...blast, isHit, boxes: caught.length, share, clearance };
+  const size = Math.max(1, inLine.length);
+  // Those that open the way hurt nobody.
+  const share = getMissileShare(weapon, shot, flight) * (1 - (used % size) / size);
+  return {
+    ...blast,
+    isHit,
+    boxes: caughtIds.size,
+    share,
+    clearance,
+    holes: holes.slice(0, used),
+    digs: Math.floor(used / size),
+  };
 };
 
 const samplePath = ({ positionAt, duration, bounce }: TFlight): TPoint[] => {
