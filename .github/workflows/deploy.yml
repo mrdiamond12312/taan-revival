@@ -1,0 +1,94 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    # A deploy ends the running matches, so not for notes.
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and never stopped half way.
+concurrency:
+  group: deploy
+
+env:
+  IMAGE: mrdiamond12312/taan
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        # As in apps/server/.env.example.
+        env:
+          POSTGRES_USER: taan
+          POSTGRES_DB: taan
+          POSTGRES_PASSWORD: change-me
+        ports: ['5433:5432']
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U taan" --health-interval 2s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: cp apps/server/.env.example apps/server/.env
+      - run: npm run lint
+      # The runners are slower than the limits the tests were written with.
+      - run: npm run test --workspaces --if-present -- --testTimeout=60000
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          umask 077
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+      # Before anything is pushed: a server that cannot be reached should change nothing.
+      - name: Check the server
+        run: ssh "$VPS" 'test -f taan/.env && docker compose version'
+        env:
+          VPS: ${{ secrets.VPS }}
+      - name: Build and push
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          echo "$DOCKERHUB_TOKEN" | docker login -u "${IMAGE%%/*}" --password-stdin
+          for app in server web; do
+            docker buildx build --platform linux/arm64 --provenance=false --load \
+              -t "$IMAGE:$app" -f "apps/$app/Dockerfile" .
+          done
+          docker push "$IMAGE:server"
+          docker push "$IMAGE:web"
+      - name: Update the server
+        env:
+          VPS: ${{ secrets.VPS }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          scp docker-compose.yml "$VPS:taan/docker-compose.yml"
+          # The login lasts for the download only: nothing of it stays on the server.
+          echo "$DOCKERHUB_TOKEN" | ssh "$VPS" '
+            set -e
+            cd taan
+            export DOCKER_CONFIG=$(mktemp -d)
+            trap "rm -rf $DOCKER_CONFIG" EXIT
+            docker login -u '"${IMAGE%%/*}"' --password-stdin
+            docker compose pull
+            docker compose up -d --no-build --wait --wait-timeout 180
+            docker image prune -f'

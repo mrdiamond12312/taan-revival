@@ -13,7 +13,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   test: {
     include: ['test/**/*.e2e-spec.ts', 'src/**/*.spec.ts'],
-    globalSetup: './test/create-database.ts',
+    globalSetup: ['./test/create-database.ts', './test/create-maps.ts'],
     env: { DATABASE_URL: databaseUrl.href, ALLOWED_ORIGINS: 'http://localhost:3000' },
     // They share one database.
     fileParallelism: false,
