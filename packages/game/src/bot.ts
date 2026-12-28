@@ -31,7 +31,7 @@ import {
   type TTerrain,
 } from './match';
 import { applyAction } from './rules';
-import { distanceToBody, findPower, guessLanding, limitHit } from './shot';
+import { distanceToBody, findPower, getCloseness, guessLanding, limitHit } from './shot';
 import { getBonusShare, getExposedShare } from './statuses';
 import { isGround } from './terrain';
 import { getElevations, type TWeapon, WEAPONS } from './weapons';
@@ -188,8 +188,8 @@ const LOB = { from: 0.45, to: 1 };
 const FLAT = { from: 0, to: 0.4 };
 /** A missile this near a teammate may hit it, with a small mistake. */
 const PASSING = 60;
-/** Where the missiles of a spread land close together, as the lower ones are faster, and how much it varies. */
-const SPREAD_ELEVATION = { from: 26, to: 33 };
+/** Pixels off at which it still looks where each missile of a spread lands, and at how many of them. */
+const SPREAD = { reach: 90, lines: 5 };
 /** Pixels from an enemy at which nearly every explosion does nothing. */
 const HARMLESS = 90;
 /** Mistakes to try a bouncing shot with, as shares of the largest: up, and more power. */
@@ -334,6 +334,7 @@ const aim = (
       enemy,
       hit: getHitWorth(bot, enemy, weapon) * getWeaponTaste(state, bot, enemy) * effect,
       damage: damage * effect,
+      effect,
       ground: skill.digWorth > 0 ? measureGround(terrain, enemy) : undefined,
       liking: (getTraitTaste(state, bot, enemy, trait) - 1) * skill.traitWorth,
     };
@@ -360,7 +361,46 @@ const aim = (
   const { from, to } = weapon.flightFade ? FLAT : LOB;
   const wantedHeight = from + (to - from) * mood;
   const isSpread = shot.missiles.some(({ offset }) => offset !== 0);
-  const wantedSpread = SPREAD_ELEVATION.from + (SPREAD_ELEVATION.to - SPREAD_ELEVATION.from) * mood;
+  const volley = shot.missiles.slice(0, shot.missiles.length / volleys);
+  const ways = volley.filter(
+    (one, index) =>
+      index === volley.findIndex((o) => o.offset === one.offset && o.extraPower === one.extraPower),
+  );
+  const every = Math.max(1, ways.length / SPREAD.lines);
+  const lines = Array.from(
+    { length: Math.ceil(ways.length / every) },
+    (_, index) => ways.slice(Math.floor(index * every))[0],
+  ).flatMap((line) => line ?? []);
+  /**
+   * What all missiles of a spread do, in health: together on one, or apart on more of them, or on the
+   * ground they stand on. No angle is the best for that everywhere.
+   */
+  const getSpreadWorth = (shooter: TCharacter, aimed: { angle: number; power: number }): number => {
+    const points = lines.flatMap(
+      (line) =>
+        guessLanding(state, terrain, shooter, weapon, shot, aimed, { line, isGuess: true }) ?? [],
+    );
+    const hits = points.filter(({ isHit }) => isHit);
+    const each = damage / volleys / lines.length;
+    const getLoss = (target: TCharacter, effect: number): number => {
+      const hurt = hits.reduce(
+        (sum, point) =>
+          sum +
+          limitHit(sum, each * effect * point.share * getCloseness(point, target, shot.crater)),
+        0,
+      );
+      const loss = Math.min(target.health, hurt * volleys);
+      return loss + (loss >= target.health ? KILL_WORTH : 0);
+    };
+    const gain = worths.reduce((sum, { enemy, effect, ground }) => {
+      const dug = hits.reduce((all, point) => all + (ground?.(point, shot.crater) ?? 0), 0);
+      const share = Math.min(1, dug * volleys);
+      const drop = share < 1 ? share * enemy.health * DIG_SHARE.other : enemy.health + KILL_WORTH;
+      return sum + Math.max(getLoss(enemy, effect), ground ? drop : 0);
+    }, 0);
+    const own = friends.reduce((sum, friend) => sum + getLoss(friend, 1), 0);
+    return gain - own * FRIEND_WORTH;
+  };
 
   let best: TTry | undefined;
   /** The best at each angle, for whoever plays them out. */
@@ -434,12 +474,13 @@ const aim = (
     if (!point.isHit) return;
     const miss = getMiss(point);
     const [lowest, highest] = getElevations(weapon, bot.slope, facing, bot.abilities);
-    const liked = isSpread
-      ? Math.min(highest, Math.max(lowest, wantedSpread))
-      : lowest + (highest - lowest) * wantedHeight;
+    const liked = isSpread ? elevation : lowest + (highest - lowest) * wantedHeight;
     const kept = last?.facing === facing ? last.elevation : liked;
     const wanted = isSteep ? highest : kept;
     let rank = miss + (Math.abs(elevation - wanted) / (highest - lowest)) * skill.angleWorth;
+    if (isSpread && !isGuess && miss < SPREAD.reach) {
+      rank -= getSpreadWorth(shooter, { angle, power });
+    }
     const known = tries.get(`${facing} ${elevation}`);
     // Only for those that would be chosen without it, as it takes time.
     if (!known || rank < known.rank) rank += getDoubt(facing, elevation, power, miss);
@@ -861,19 +902,24 @@ const rehearse = (
   return { ...tried, worth };
 };
 
-/** Pixels to step aside on a peg or an edge, where that is enough to lean otherwise by so many degrees. */
-const TIPTOE = { steps: [1, 2, 3], tilt: 10, worth: 50 };
+/**
+ * Where else to fire from: a step aside on a peg or an edge, or a slope nearby, that makes it lean
+ * otherwise by so many degrees. The shot from there has to be worth this much more health. It looks
+ * for places until this share of its time is gone.
+ */
+const LEAN = { steps: [1, 2, 3], tilt: 10, worth: 50, places: 2, time: 0.8 };
 /** How many shots it plays out at each of these places. */
-const TIPTOE_REHEARSALS = 4;
+const LEAN_REHEARSALS = 4;
 /** The elevation from which a shot comes down on whoever it dropped before. */
 const STEEP = 85;
 
 /**
- * A step aside, and a shot from there that comes down steeply: whoever loses the ground to the first
- * volley falls to the next below, and only a steep shot is still right for the volleys after it. The
- * user's idea. Only for whoever makes no mistakes, which such a shot makes large.
+ * A walk to where it leans otherwise, and a shot from there that does more than any from here. The
+ * user's idea. With several volleys a steep one may: whoever loses the ground to the first falls to the
+ * next below, and only a steep shot is still right for those after it. On a steep slope a spread often
+ * cannot land together, but may from flatter ground nearby.
  */
-const comeDown = (
+const leanFor = (
   state: TMatchState,
   terrain: TTerrain,
   bot: TCharacter,
@@ -881,40 +927,59 @@ const comeDown = (
   trait: TBotTrait | undefined,
   skill: TSkill,
 ): TMatchAction[] | undefined => {
-  if (skill.angleError > 0 || planShot(bot, weapon).starts.length < 2) return undefined;
-  const places = ([1, -1] as const).flatMap((direction) =>
-    TIPTOE.steps
-      .filter((distance) => distance <= bot.stamina)
-      .flatMap((distance) => {
+  const shot = planShot(bot, weapon);
+  const isSpread = shot.missiles.some(({ offset }) => offset !== 0);
+  // A steep shot makes small mistakes large.
+  const isSteep = !isSpread && skill.angleError === 0 && shot.starts.length > 1;
+  // On flat ground a spread does best already, and looking around would cost it the best shot from here.
+  const isLeaning = isSpread && Math.abs(bot.slope) >= STEEP_SLOPE;
+  if (skill.rehearsals === 0 || (!isLeaning && !isSteep)) return undefined;
+  const footing = getFooting(state, terrain, bot, skill);
+  const glance = { ...skill, ...GLANCE };
+  const places = [...LEAN.steps, ...(isSpread ? skill.walks : [])]
+    .filter((distance) => distance <= bot.stamina)
+    .flatMap((distance) =>
+      ([1, -1] as const).flatMap((direction) => {
+        if (skill.getTimeSpent() >= LEAN.time) return [];
         const walk: TMatchAction = { type: 'move', direction, distance };
         const tried = applyAction(state, terrain, walk);
         const there = tried.ok ? tried.state.characters.find(({ id }) => id === bot.id) : undefined;
         if (!tried.ok || !there || !isAlive(there) || there.y - bot.y > HOLE_DEPTH) return [];
-        if (Math.abs(there.slope - bot.slope) < TIPTOE.tilt) return [];
+        if (tried.events.some(({ type }) => type === 'fall')) return [];
+        if (Math.abs(there.slope - bot.slope) < LEAN.tilt) return [];
+        if (getFooting(tried.state, terrain, there, skill) < footing) return [];
+        const after = tried.state;
         const [, highest] = getElevations(weapon, Math.abs(there.slope), 1, bot.abilities);
-        return [{ walk, there, after: tried.state, off: Math.abs(highest - STEEP) }];
-      })
-      .sort((one, other) => one.off - other.off)
-      .slice(0, 1),
-  );
+        const off = isSteep
+          ? Math.abs(highest - STEEP)
+          : (aim(after, terrain, there, glance, trait, { care: 'rough', way: 'straight' })?.rank ??
+            Infinity);
+        return [{ walk, there, after, off }];
+      }),
+    )
+    // The nearest of those that are as good.
+    .sort((one, other) => one.off - other.off)
+    .slice(0, LEAN.places);
   if (places.length === 0) return undefined;
   const light: TSkill = {
     ...skill,
-    rehearsals: TIPTOE_REHEARSALS,
+    rehearsals: LEAN_REHEARSALS,
     // No more than these, and no small changes to them.
-    rehearsedMissiles: effort * TIPTOE_REHEARSALS,
+    rehearsedMissiles: effort * LEAN_REHEARSALS,
     replies: 0,
   };
   const here = rehearse(state, terrain, bot, { tries, effort }, trait, light);
-  let worth = (here?.worth ?? -Infinity) + TIPTOE.worth;
+  // Out of time: nothing to compare with.
+  if (!here) return undefined;
+  let worth = here.worth + LEAN.worth;
   let plan: TMatchAction[] | undefined;
   for (const { walk, there, after } of places) {
-    const steep = aim(after, terrain, there, light, trait, { way: 'straight', isSteep: true });
-    if (!steep || steep.miss > skill.near) continue;
-    const shot = rehearse(after, terrain, there, steep, trait, light);
-    if (!shot || shot.worth <= worth) continue;
-    worth = shot.worth;
-    plan = [walk, shot.action];
+    const found = aim(after, terrain, there, light, trait, { way: 'straight', isSteep });
+    if (!found || found.miss > skill.near) continue;
+    const best = rehearse(after, terrain, there, found, trait, light);
+    if (!best || best.worth <= worth) continue;
+    worth = best.worth;
+    plan = [walk, best.action];
   }
   return plan;
 };
@@ -1118,8 +1183,9 @@ const decide = (
     if (better && better.miss <= Math.max(best.miss, skill.near)) best = better;
   }
   if (!isOpening && best.miss <= skill.near) {
-    const plan = comeDown(state, terrain, bot, best, trait, skill);
-    if (plan) return plan;
+    const plan = leanFor(state, terrain, bot, best, trait, skill);
+    // Whoever makes mistakes thinks again from there, and makes them then.
+    if (plan) return skill.angleError > 0 ? plan.slice(0, 1) : plan;
   }
   // What it does now says nothing about the way it opens.
   const perfect = isOpening ? undefined : rehearse(state, terrain, bot, best, trait, skill);

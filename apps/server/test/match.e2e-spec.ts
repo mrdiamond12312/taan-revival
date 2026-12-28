@@ -20,6 +20,7 @@ import {
   TMatchState,
   TReply,
   TRoom,
+  TRoomInfo,
   TRoomSummary,
   TServerMessages,
   TURN_DURATION,
@@ -407,6 +408,12 @@ it('asks who wants to be captain before a match with captains', async () => {
   expect(state.characters.map(({ isCaptain }) => isCaptain)).toEqual([true, true]);
   const [listed] = await sendOk<TRoomSummary[]>(host, 'room:list');
   expect(listed).toMatchObject({ isPlaying: true });
+  const info = await sendOk<TRoomInfo>(guest, 'room:info', { roomId: listed?.id });
+  expect(info).toMatchObject({ mode: 'cap-notem', turnTime: TURN_DURATION, isPlaying: true });
+  expect(info.players.map(({ name }) => name).sort()).toEqual(['guest', 'host']);
+  // What someone wears is only for those in the room.
+  expect(info.players[0]).not.toHaveProperty('outfit');
+  expect(await send(guest, 'room:info', { roomId: 'none' })).toMatchObject({ ok: false });
   const { room } = await sendOk<{ room?: TRoom }>(host, 'session:resume');
   expect(room?.volunteers).toBeUndefined();
 });

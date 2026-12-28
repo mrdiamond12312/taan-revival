@@ -21,6 +21,7 @@ export const useLobby = () => {
   const [areOnlyOpenShown, setAreOnlyOpenShown] = useState(false);
   const [filters, setFilters] = useState(NO_FILTERS);
   const [selectedId, setSelectedId] = useState<string>();
+  const [shownId, setShownId] = useState<string>();
 
   const openRooms = rooms.filter(isOpen);
   const selected = openRooms.find(({ id }) => id === selectedId);
@@ -54,6 +55,9 @@ export const useLobby = () => {
     selected,
     select: setSelectedId,
     join,
+    /** Whose info is open, for as long as the room is there. */
+    shown: rooms.find(({ id }) => id === shownId),
+    setShownId,
     firstOpen: openRooms[0],
     isJoining: joinRoom.isPending,
     creating,

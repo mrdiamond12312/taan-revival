@@ -15,6 +15,7 @@ import CreateRoom from '@/pages/lobby/components/CreateRoom';
 import LobbyPlayers from '@/pages/lobby/components/LobbyPlayers';
 import PlayerProgress from '@/pages/lobby/components/PlayerProgress';
 import RoomFilter from '@/pages/lobby/components/RoomFilter';
+import RoomInfo from '@/pages/lobby/components/RoomInfo';
 import RoomRow from '@/pages/lobby/components/RoomRow';
 import { useLobby } from '@/pages/lobby/hooks/useLobby';
 
@@ -32,6 +33,8 @@ const Lobby: React.FC = () => {
     selected,
     select,
     join,
+    shown,
+    setShownId,
     firstOpen,
     isJoining,
     creating,
@@ -109,6 +112,9 @@ const Lobby: React.FC = () => {
               }}
               onJoin={() => {
                 join(room);
+              }}
+              onInfo={() => {
+                setShownId(room.id);
               }}
             />
           </li>
@@ -188,6 +194,14 @@ const Lobby: React.FC = () => {
         <RankingDialog
           onClose={() => {
             setIsRankingOpen(false);
+          }}
+        />
+      )}
+      {shown && (
+        <RoomInfo
+          room={shown}
+          onClose={() => {
+            setShownId(undefined);
           }}
         />
       )}

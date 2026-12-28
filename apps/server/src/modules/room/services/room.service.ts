@@ -52,6 +52,12 @@ export class RoomService {
     return [...this.rooms.values()];
   }
 
+  get(roomId: string): TRoom {
+    const room = this.rooms.get(roomId);
+    if (!room) throw new WsException('This room no longer exists');
+    return room;
+  }
+
   findByUser(userId: string): TRoom | undefined {
     return this.roomByUser.get(userId);
   }
@@ -81,8 +87,7 @@ export class RoomService {
   }
 
   join(user: TPlayer, roomId: string, look: TLook): TRoom {
-    const room = this.rooms.get(roomId);
-    if (!room) throw new WsException('This room no longer exists');
+    const room = this.get(roomId);
     if (room.isPlaying) throw new WsException('This room is playing');
     if (room.players.length >= getRoomCapacity(room)) throw new WsException('This room is full');
     this.seat(user, room, look);

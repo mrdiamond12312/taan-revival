@@ -64,6 +64,50 @@ describe('chooseBotAction', () => {
     expect(damaged(current, 'p0')).toHaveLength(1);
   }, 30_000);
 
+  it.each(['normal', 'hard', 'nightmare'] as const)(
+    'lands a fan of three on one spot over its back when %s',
+    (level) => {
+      const { terrain, state } = start({ weaponId: 'budu' });
+      const characters = state.characters.map((c) =>
+        c.id === state.activeId
+          ? { ...c, x: 2200, slope: 58, stamina: 0, usedItems: ['triple_spread'] }
+          : { ...c, x: 1300 },
+      );
+      const from = { ...state, wind: 0, characters };
+      const action = chooseBotAction(from, terrain, level, steady);
+      const after = expectOk(applyAction(from, terrain, action)).state;
+      expect(action).toMatchObject({ type: 'shoot', facing: 1 });
+      // One of them does 130 at most.
+      expect(after.characters.find(({ id }) => id !== state.activeId)?.health).toBeLessThan(700);
+    },
+    15_000,
+  );
+
+  it.each(['hard', 'nightmare'] as const)(
+    'walks off a steep slope to land a fan of three better, but not onto one, when %s',
+    (level) => {
+      /** A hill of 45 degrees to each side, from 1530 to 1690. */
+      const walksFrom = (x: number, y: number, slope: number) => {
+        const { terrain, state } = start({ weaponId: 'gun' });
+        for (let step = 0; step < 160; step++) {
+          for (let row = GROUND - Math.min(step, 160 - step); row < GROUND; row++) {
+            terrain.cells[row * terrain.width + 1530 + step] = TERRAIN.DESTRUCTIBLE;
+          }
+        }
+        const characters = state.characters.map((c) =>
+          c.id === state.activeId
+            ? { ...c, x, y, slope, usedItems: ['triple_spread'] }
+            : { ...c, x: 2500 },
+        );
+        const from = { ...state, wind: 0, boxes: [], characters };
+        return chooseBotTurn(from, terrain, level, steady).some(({ type }) => type === 'move');
+      };
+      expect(walksFrom(1570, GROUND - 40, 45)).toBe(true);
+      expect(walksFrom(1500, GROUND, 0)).toBe(false);
+    },
+    30_000,
+  );
+
   it('steps aside on a peg to come down steeply on whoever falls to the next one', () => {
     const { terrain, state } = start({ weaponId: 'gun', items: ['plus2'] });
     terrain.cells.fill(TERRAIN.AIR);

@@ -22,6 +22,7 @@ import {
   type TPlayerInfo,
   type TReply,
   type TRoom,
+  type TRoomInfo,
   type TRoomSummary,
 } from '@taan/game';
 import { merge } from 'rxjs';
@@ -71,6 +72,32 @@ const toSummary = (room: TRoom): TRoomSummary => {
   const { id, name, mode, mapId, isPlaying, players } = room;
   const names = players.map((player) => player.name);
   return { id, name, mode, mapId, isPlaying, players: names, capacity: getRoomCapacity(room) };
+};
+
+const toInfo = (room: TRoom): TRoomInfo => {
+  const { id, name, mode, mapId, difficulty, turnTime, hostId, isPlaying, closedSlots } = room;
+  const players = room.players.map((player) => ({
+    id: player.id,
+    name: player.name,
+    team: player.team,
+    slot: player.slot,
+    isReady: player.isReady,
+    sex: player.sex,
+    level: player.level,
+    botLevel: player.botLevel,
+  }));
+  return {
+    id,
+    name,
+    mode,
+    mapId,
+    difficulty,
+    turnTime,
+    hostId,
+    isPlaying,
+    closedSlots,
+    players,
+  };
 };
 
 /** How long a player who lost the connection during a match keeps their place. */
@@ -216,6 +243,11 @@ export class MatchGateway
   @SubscribeMessage('room:list')
   listRooms(): Promise<TReply<TRoomSummary[]>> {
     return this.reply(() => this.roomService.list().map(toSummary));
+  }
+
+  @SubscribeMessage('room:info')
+  getRoomInfo(@MessageBody() body: unknown): Promise<TReply<TRoomInfo>> {
+    return this.reply(() => toInfo(this.roomService.get(parseJoinRoom(body).roomId)));
   }
 
   @SubscribeMessage('room:create')

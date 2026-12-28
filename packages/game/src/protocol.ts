@@ -127,6 +127,25 @@ export type TRoomSummary = Pick<TRoom, 'id' | 'name' | 'mode' | 'mapId' | 'isPla
   capacity: number;
 };
 
+/** Asked for by whoever looks at a room from the lobby. */
+export type TRoomInfo = Pick<
+  TRoom,
+  | 'id'
+  | 'name'
+  | 'mode'
+  | 'mapId'
+  | 'difficulty'
+  | 'turnTime'
+  | 'hostId'
+  | 'isPlaying'
+  | 'closedSlots'
+> & {
+  players: Pick<
+    TRoomPlayer,
+    'id' | 'name' | 'team' | 'slot' | 'isReady' | 'sex' | 'level' | 'botLevel'
+  >[];
+};
+
 /** Only the host may change anything but its own team, readiness and weapon. */
 export type TRoomUpdate = {
   team?: TTeam;
@@ -247,6 +266,7 @@ export type TInvitation = { roomId: string; roomName: string; from: string };
 /** Sent by the browser over Socket.IO, on the session cookie. Every message is acknowledged. */
 export type TClientMessages = {
   'room:list': (acknowledge: TAcknowledge<TRoomSummary[]>) => void;
+  'room:info': (body: { roomId: string }, acknowledge: TAcknowledge<TRoomInfo>) => void;
   'room:create': (body: TRoomCreation, acknowledge: TAcknowledge<TRoom>) => void;
   'room:join': (body: { roomId: string }, acknowledge: TAcknowledge<TRoom>) => void;
   'room:leave': (acknowledge: TAcknowledge) => void;

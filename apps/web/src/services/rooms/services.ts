@@ -1,9 +1,10 @@
-import type { TLobbyPlayer, TRoom } from '@taan/game';
-import { skipToken, useMutation, useQuery } from '@tanstack/react-query';
+import type { TLobbyPlayer, TRoom, TRoomSummary } from '@taan/game';
+import { keepPreviousData, skipToken, useMutation, useQuery } from '@tanstack/react-query';
 
-import { LOBBY_PLAYERS_KEY, ROOMS_KEY } from '@/services/rooms/api-path';
+import { LOBBY_PLAYERS_KEY, ROOM_INFO_KEY, ROOMS_KEY } from '@/services/rooms/api-path';
 import {
   createRoom,
+  getRoomInfo,
   getRooms,
   invite,
   joinRoom,
@@ -16,6 +17,16 @@ import { useUpdateSession } from '@/services/session/services';
 /** Asked for only when there are none: the server pushes them. */
 export const useRooms = () =>
   useQuery({ queryKey: ROOMS_KEY, queryFn: getRooms, staleTime: Infinity });
+
+/** Asked for again whenever the room looks different in the lobby. */
+export const useRoomInfo = (room: TRoomSummary) =>
+  useQuery({
+    queryKey: [ROOM_INFO_KEY, room],
+    queryFn: () => getRoomInfo(room.id),
+    placeholderData: keepPreviousData,
+    gcTime: 0,
+    retry: false,
+  });
 
 /** The server pushes them. */
 export const useLobbyPlayers = () =>

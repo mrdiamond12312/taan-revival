@@ -516,16 +516,19 @@ export const guessLanding = (
   {
     isGuess = false,
     digs: mostDigs = 0,
+    line,
   }: {
     /** Good enough to compare places, not to fire: a boomerang may cut a corner. */
     isGuess?: boolean;
     /** With at most so many shots before it on the same way. */
     digs?: number;
+    /** One of a spread to follow in place of the middle one. */
+    line?: TLaunch | undefined;
   } = {},
 ): TGuess | undefined => {
   const enemies = state.characters.filter((c) => isAlive(c) && c.team !== shooter.team);
   // Only this one: a volley may have twenty more.
-  const middle = shot.missiles.find(({ offset }) => offset === 0) ?? shot.missiles[0];
+  const middle = line ?? shot.missiles.find(({ offset }) => offset === 0) ?? shot.missiles[0];
   const aimed = { ...shot, missiles: middle ? [middle] : [] };
   const [missile] = launch(shooter, weapon, aimed, angle, power, state.wind, () => enemies);
   if (!missile) return undefined;

@@ -4,6 +4,9 @@ import { readReply, socket } from '@/services/socket';
 
 export const getRooms = () => readReply(socket.emitWithAck('room:list'));
 
+export const getRoomInfo = (roomId: string) =>
+  readReply(socket.emitWithAck('room:info', { roomId }));
+
 export const createRoom = (body: TRoomCreation) =>
   readReply(socket.emitWithAck('room:create', body));
 

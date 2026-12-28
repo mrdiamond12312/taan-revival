@@ -48,6 +48,13 @@
 }
 
 @layer base {
+  /* The original's one arrow, over everything but text to write or select in. Important, as antd and
+     the buttons ask for others. */
+  *:not(input, textarea) {
+    cursor:
+      url('/assets/ui/cursor.png') 0 0,
+      auto !important;
+  }
   body {
     background: var(--color-leather);
     /* Pulling down on a phone would load the page again. */
