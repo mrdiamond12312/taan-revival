@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.json",
+  // Keeps @taan/game in node_modules, so that this build does not compile it a second time.
+  "compilerOptions": { "module": "commonjs", "rootDir": "./src", "preserveSymlinks": true },
+  "include": ["src"]
+}

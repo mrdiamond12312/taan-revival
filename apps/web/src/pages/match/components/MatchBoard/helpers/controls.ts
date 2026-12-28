@@ -1,0 +1,262 @@
+import {
+  canGiveItems,
+  getElevations,
+  MAX_CHARGE,
+  type TCharacter,
+  type TMatchAction,
+  type TMatchEvent,
+  type TMatchState,
+  WALK_SPEED,
+  WEAPONS,
+} from '@taan/game';
+
+export type TControl = 'left' | 'right' | 'up' | 'down' | 'fire';
+
+export type TAim = {
+  /** As the server takes it: 0 to the right, 90 straight up, 180 to the left. */
+  angle: number;
+  facing: TCharacter['facing'];
+  /** 0 until the shot is being charged. */
+  power: number;
+  /** The lowest and the highest that the weapon can aim, like `angle`. */
+  range: [number, number];
+  /** Degrees the ground rises to the right. */
+  slope: number;
+};
+
+const START_ELEVATION = 45;
+/** Degrees per second, measured in the original: a degree every 64 ms, from the first on. */
+const AIM_SPEED = 15.6;
+/*
+ * Fitted to forces the original sent to our own server, to within 0.4 of 100: the force rises
+ * steadily to half, then faster and faster, and falls back the same way.
+ */
+/** Of 1, a second. */
+const CHARGE_SPEED = 0.25;
+const STEADY_TIME = 2065;
+/** Of 1, by the square of the seconds after `STEADY_TIME`. */
+const CHARGE_RUSH = 0.158;
+/** Milliseconds to full power, and as many back to none, where the turn is lost. */
+const CHARGE_TIME = 3200;
+/** What a tap does: pixels and degrees. A key that stays down goes on walking after the delay. */
+const TAP_STEP = 2;
+const TAP_ANGLE = 1;
+const HOLD_DELAY = 150;
+/** Pixels per message: short enough to stop at once after the key is released. */
+const WALK_STEP = 6;
+/** Milliseconds to ask for the next step before the last one ends, besides the server's answer. */
+const WALK_LOOKAHEAD = 30;
+const MAX_LATENCY = 200;
+
+/** Elevation is above the horizon, whichever way the character looks. */
+export const toAngle = (elevation: number, facing: TCharacter['facing']) =>
+  facing === 1 ? elevation : 180 - elevation;
+
+/** How strong a shot is that was held for so many milliseconds. */
+export const getPower = (time: number): number => {
+  const risen = Math.max(0, Math.min(time, 2 * CHARGE_TIME - time));
+  const rush = Math.max(0, risen - STEADY_TIME) / 1000;
+  return Math.min(1, (CHARGE_SPEED * risen) / 1000 + CHARGE_RUSH * rush ** 2);
+};
+
+type TControlsOptions = {
+  playerId: string;
+  act: (action: TMatchAction) => void;
+  /** The charging of a shot begins, or ends without one. */
+  onCharge: (isCharging: boolean) => void;
+};
+
+/** Turns held keys and buttons into aim and actions, while it is this player's turn. */
+export const createControls = ({ playerId, act, onCharge }: TControlsOptions) => {
+  /** With how long each has been down. */
+  const held = new Map<TControl, number>();
+  const watchers = new Set<(aim: TAim) => void>();
+  let character: TCharacter | undefined;
+  /** Above the ground the character lies on, so that the weapon turns with the body. */
+  let elevation = START_ELEVATION;
+  let slope = 0;
+  let weapon = WEAPONS[0];
+  let abilities: TCharacter['abilities'];
+  let facing: TCharacter['facing'] = 1;
+  /** How long the shot has been charged. */
+  let charged: number | undefined;
+  let isGhost = false;
+  let canGive = false;
+  let isWaiting = false;
+  let turn: number | undefined;
+  /** What came since a new turn of one's own, until the screen shows it. */
+  const unsettled: { state: TMatchState; events: TMatchEvent[] }[] = [];
+  /** How long the server takes to answer. */
+  let waited = 0;
+  let latency = 0;
+  /** A tap that has not been walked yet, even when the key is up again. */
+  let tapped: TCharacter['facing'] | undefined;
+
+  const isRepeating = (control: TControl) => (held.get(control) ?? 0) > HOLD_DELAY;
+  const getAngle = () => toAngle(Math.round(elevation) + slope * facing, facing);
+  const getAim = (): TAim => {
+    const [lowest, highest] = weapon ? getElevations(weapon, slope, facing, abilities) : [0, 90];
+    return {
+      angle: getAngle(),
+      facing,
+      power: getPower(charged ?? 0),
+      range: [toAngle(lowest, facing), toAngle(highest, facing)],
+      slope,
+    };
+  };
+  const clampElevation = () => {
+    if (!weapon) return;
+    const [lowest, highest] = getElevations(weapon, 0, 1, abilities);
+    elevation = Math.min(highest, Math.max(lowest, elevation));
+  };
+  const announce = () => {
+    for (const watcher of watchers) watcher(getAim());
+  };
+  const send = (action: TMatchAction) => {
+    isWaiting = true;
+    waited = 0;
+    act(action);
+  };
+  const cancel = () => {
+    held.clear();
+    tapped = undefined;
+    if (charged !== undefined) onCharge(false);
+    charged = undefined;
+    announce();
+  };
+
+  const sync = (state: TMatchState, events: TMatchEvent[]) => {
+    turn = state.turn;
+    const active = state.characters.find(({ id }) => id === state.activeId);
+    const isMine = active?.id === playerId && active.health > 0 && !state.winner;
+    const isSameTurn = isMine && character !== undefined;
+    // Something is in the way: asking again while the key is held would only repeat that.
+    if (isWaiting && !events.some(({ type }) => type === 'walk')) {
+      held.delete('left');
+      held.delete('right');
+    }
+    if (isWaiting) latency = Math.min(MAX_LATENCY, waited);
+    isWaiting = false;
+    character = isMine ? active : undefined;
+    if (character) ({ facing, slope } = character);
+    const own = state.characters.find(({ id }) => id === playerId);
+    isGhost = Boolean(own?.ghost);
+    canGive = canGiveItems(own, active);
+    weapon = WEAPONS.find(({ id }) => id === own?.weaponId) ?? weapon;
+    abilities = own?.abilities;
+    clampElevation();
+    if (isSameTurn) announce();
+    else cancel();
+  };
+
+  return {
+    /**
+     * Takes in the newest state before it has been played back, so that walking does not stutter. A
+     * new turn of one's own waits for `settle`: the shot before it may still have to land.
+     */
+    sync: (state: TMatchState, events: TMatchEvent[]) => {
+      const isNewTurn = state.activeId === playerId && state.turn !== turn;
+      if (isNewTurn || unsettled.length > 0) unsettled.push({ state, events });
+      else sync(state, events);
+    },
+    /** The screen shows this state now. */
+    settle: (state: TMatchState) => {
+      const [next] = unsettled;
+      if (next?.state !== state) return;
+      unsettled.shift();
+      sync(state, next.events);
+    },
+    /** The server refused the last action. */
+    fail: () => {
+      isWaiting = false;
+      cancel();
+    },
+    press: (control: TControl) => {
+      if (!character || held.has(control)) return;
+      // While a shot is charged only its angle can still be changed.
+      if (held.has('fire') && control !== 'up' && control !== 'down') return;
+      held.set(control, 0);
+      if (control === 'left') tapped = -1;
+      if (control === 'right') tapped = 1;
+      facing = tapped ?? facing;
+      if (control === 'up') elevation += TAP_ANGLE;
+      if (control === 'down') elevation -= TAP_ANGLE;
+      clampElevation();
+      announce();
+    },
+    release: (control: TControl) => {
+      held.delete(control);
+      if (control !== 'fire' || charged === undefined) return;
+      send({ type: 'shoot', facing, angle: getAngle(), power: getPower(charged) });
+      charged = undefined;
+      announce();
+    },
+    /** Lets go of everything without shooting. */
+    cancel,
+    pass: () => {
+      if (character && !isWaiting) send({ type: 'pass' });
+    },
+    useItem: (slot: number) => {
+      if (character || canGive) act({ type: 'use', slot });
+    },
+    dropItem: (slot: number) => {
+      act({ type: 'drop', slot });
+    },
+    /** Sends one's own ghost to a place on the map. */
+    haunt: ({ x, y }: { x: number; y: number }) => {
+      if (isGhost) act({ type: 'haunt', x: Math.max(0, x), y: Math.max(0, y) });
+    },
+    /** Pays with the charge for a special shot. There is no way back, as with an item. */
+    useSpecial: () => {
+      if (character?.charge === MAX_CHARGE) act({ type: 'special' });
+    },
+    /** `playbackLeft` is how long until the screen shows the newest state. */
+    update: (elapsed: number, playbackLeft: number) => {
+      waited += elapsed;
+      if (!character || (held.size === 0 && !tapped)) return;
+      for (const [control, time] of held) held.set(control, time + elapsed);
+      // The tap was the first degree.
+      const isRaising = (control: TControl) => (held.get(control) ?? 0) * AIM_SPEED > 1000;
+      const raised = Number(isRaising('up')) - Number(isRaising('down'));
+      elevation += (raised * AIM_SPEED * elapsed) / 1000;
+      clampElevation();
+
+      if (held.has('fire') && !isWaiting && playbackLeft <= 0) {
+        if (charged === undefined) onCharge(true);
+        charged = (charged ?? 0) + elapsed;
+        if (charged >= 2 * CHARGE_TIME) {
+          // Held for too long: the shot is missed. The key does nothing more until it is pressed again.
+          cancel();
+          send({ type: 'pass' });
+          return;
+        }
+      }
+      const direction = tapped ?? Number(isRepeating('right')) - Number(isRepeating('left'));
+      const lookahead = latency + WALK_LOOKAHEAD;
+      // Whoever wants to shoot stops walking, even with the other key still down.
+      const canWalk =
+        !isWaiting && !held.has('fire') && playbackLeft <= lookahead && character.stamina > 0;
+      if (canWalk && (direction === 1 || direction === -1)) {
+        facing = direction;
+        // No shorter than the wait for the next one, or walking would stutter.
+        const step = Math.max(WALK_STEP, Math.ceil((lookahead * WALK_SPEED) / 1000));
+        const distance = Math.min(tapped ? TAP_STEP : step, character.stamina);
+        tapped = undefined;
+        send({ type: 'move', direction, distance });
+      }
+      announce();
+    },
+    /** Undefined when it is someone else's turn. */
+    getAim: () => character && getAim(),
+    /** Calls back now and whenever the aim changes. Returns how to stop. */
+    watch: (watcher: (aim: TAim) => void) => {
+      watchers.add(watcher);
+      watcher(getAim());
+      return () => {
+        watchers.delete(watcher);
+      };
+    },
+  };
+};
+
+export type TControls = ReturnType<typeof createControls>;

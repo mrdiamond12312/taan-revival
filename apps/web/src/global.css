@@ -1,0 +1,397 @@
+@import 'tailwindcss';
+
+/* The original's own font, converted with the rest of its interface. */
+@font-face {
+  font-family: 'TAAN';
+  src: url('/assets/ui/font.ttf');
+  font-weight: 400;
+  font-display: swap;
+}
+
+/* The original only has the normal weight, Tahoma: a browser would smear it to make it bold. */
+@font-face {
+  font-family: 'TAAN';
+  src: local('Tahoma Bold'), local('Tahoma-Bold'), url('/assets/ui/font.ttf');
+  font-weight: 700;
+  font-display: swap;
+}
+
+@theme {
+  --font-sans: 'TAAN', system-ui, sans-serif;
+  /* As thick as the letters on the original's cover, where the player has such a font. */
+  --font-window: 'SDK_VN_Web', Arial, Helvetica, sans-serif;
+  /* For names and chat, larger and wider than the original's: the user's wish. */
+  --font-readable: 'Segoe UI', Roboto, 'Noto Sans', 'Helvetica Neue', Arial, sans-serif;
+  --color-ink: #4a2c12;
+  --color-leather: #2b1608;
+  --color-neutral-1: #ffffff;
+  --color-neutral-3: #ebecf0;
+  /* The fade from one screen of the original to the next. How long it takes is an estimate. */
+  /* Ten seconds and a fade of two, measured in recordings of the original. */
+  --animate-chat-line: chat-line 2s linear 10s forwards;
+  @keyframes chat-line {
+    to {
+      opacity: 0;
+    }
+  }
+  --animate-screen-in: screen-in 0.4s ease-out;
+  @keyframes screen-in {
+    from {
+      filter: brightness(0);
+    }
+  }
+  --color-neutral-6: #8a8b8c;
+  --color-neutral-9: #2a2a2b;
+  --text-heading-5: 24px;
+  --text-heading-5--line-height: 28px;
+  --text-heading-5--font-weight: 700;
+}
+
+@layer base {
+  body {
+    background: var(--color-leather);
+  }
+}
+
+/* Singed: a ragged brown that fades to both sides. */
+@utility burnt-edge {
+  border: 8px solid rgb(104 54 18 / 45%);
+  box-shadow:
+    inset 0 0 26px 8px rgb(150 82 28 / 55%),
+    0 0 22px 6px rgb(120 62 20 / 60%);
+  filter: url('#burnt');
+  pointer-events: none;
+}
+
+/* The original's windows, like the one that makes a room, drawn without a picture. Only what is
+   behind the words is torn, never the words. */
+@utility parchment {
+  isolation: isolate;
+  color: #4a2408;
+  font-family: var(--font-window);
+  font-weight: 700;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      radial-gradient(ellipse at 88% 4%, rgb(190 85 15 / 55%), transparent 35%),
+      radial-gradient(ellipse at 6% 96%, rgb(190 85 15 / 55%), transparent 35%), #f6dca4;
+    box-shadow:
+      inset 0 0 3px 6px #7a3a0c,
+      inset 0 0 14px 10px #c8641a,
+      inset 0 0 46px 16px rgb(226 130 42 / 90%);
+    filter: url('#torn') drop-shadow(0 0 1px #2b1206) drop-shadow(0 4px 6px rgb(0 0 0 / 70%));
+  }
+}
+
+/* The original's empty panel, in any size, with room for a title in its head. */
+@utility panel {
+  border-style: solid;
+  border-width: 22px 8px 8px;
+  border-image: url('/assets/ui/panel.webp') 22 8 8 fill;
+  font-family: var(--font-readable);
+}
+
+/* The original's dark window, and its buttons and text boxes. The sizes are from its `default.xml`. */
+@utility glass {
+  border-style: solid;
+  border-width: 31px 8px 8px;
+  border-image: url('/assets/ui/frame-window.webp') 31 8 8 fill;
+}
+@utility glass-button {
+  border-style: solid;
+  border-width: 7px 9px;
+  border-image: url('/assets/ui/frame-button.webp') 7 9 fill;
+  color: #fff;
+  font-size: 12px;
+  line-height: 3px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    border-image-source: url('/assets/ui/frame-button-over.webp');
+  }
+  &:active {
+    border-image-source: url('/assets/ui/frame-button-down.webp');
+  }
+  &:disabled {
+    border-image-source: url('/assets/ui/frame-button-off.webp');
+    color: #ffffff80;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 1px solid #ffd666;
+  }
+}
+@utility glass-text {
+  border-style: solid;
+  border-width: 2px 4px 4px;
+  border-image: url('/assets/ui/frame-text.webp') 2 4 4 fill;
+}
+
+/* A short notice: the dark box of the same sheet, over leather so that it reads on any screen. */
+@utility notice {
+  border-style: solid;
+  border-width: 9px;
+  border-image: url('/assets/ui/frame-notice.webp') 9 fill;
+  border-radius: 9px;
+  background: rgb(43 22 8 / 75%);
+  padding: 0 8px;
+  color: #fff;
+  font: 14px/20px var(--font-readable);
+  overflow-wrap: anywhere;
+}
+
+/* Words to click on, with the outline of the original's "Có" and "không". */
+@utility word-button {
+  color: #4a1c06;
+  font-family: var(--font-window);
+  font-weight: 700;
+  -webkit-text-stroke: 4px #fffaf0;
+  paint-order: stroke fill;
+  filter: drop-shadow(0 1px 1px rgb(60 25 5 / 70%));
+  cursor: pointer;
+
+  &:hover {
+    color: #e0500a;
+  }
+  &:active {
+    translate: 0 1px;
+  }
+  &:disabled {
+    color: #8d7f72;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 2px solid #e0500a;
+  }
+}
+
+/* Five pictures under each other: four of a light running over it, the last also when pressed, and
+   disabled. It flickers as fast as in the original, for as long as the charge is full. */
+@utility special-button {
+  background-size: 100% 500%;
+  background-position-y: 100%;
+  border-radius: 50%;
+
+  &[data-ready] {
+    animation: shine 0.2s steps(4, jump-none) infinite;
+  }
+  &:enabled {
+    cursor: pointer;
+  }
+  &:enabled:active {
+    animation: none;
+    background-position-y: 75%;
+  }
+  &:focus-visible {
+    outline: 2px solid #ffd666;
+  }
+}
+@keyframes shine {
+  from {
+    background-position-y: 0%;
+  }
+  to {
+    background-position-y: 75%;
+  }
+}
+
+/* The original's lights over the interface, with the numbers of its own scenes. */
+@utility hud-light {
+  pointer-events: none;
+  background-size: 100% 100%;
+}
+@utility special-fire {
+  animation: special-fire 0.1s linear infinite;
+}
+@utility special-halo {
+  mix-blend-mode: plus-lighter;
+  animation: special-halo 0.1s linear infinite;
+}
+@utility special-arc {
+  mix-blend-mode: plus-lighter;
+  transform-origin: 100% 100%;
+  animation: special-arc 0.2s linear infinite;
+}
+@utility item-glow {
+  mix-blend-mode: plus-lighter;
+  animation: item-glow 1s linear infinite;
+}
+@keyframes special-fire {
+  from {
+    transform: scale(0.6);
+  }
+  to {
+    transform: rotate(100deg);
+    opacity: 0.4;
+  }
+}
+@keyframes special-halo {
+  from {
+    transform: scale(0.5);
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0.5;
+  }
+}
+@keyframes special-arc {
+  from {
+    transform: rotate(150deg);
+  }
+  50% {
+    transform: rotate(10deg);
+  }
+  to {
+    transform: rotate(10deg);
+    opacity: 0;
+  }
+}
+@keyframes item-glow {
+  0% {
+    transform: scale(0.7);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0;
+  }
+  50% {
+    transform: scale(1.1);
+    opacity: 0.5;
+  }
+  90% {
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .special-button[data-ready] {
+    animation: none;
+    background-position-y: 50%;
+  }
+  .hud-light {
+    display: none;
+  }
+}
+
+/* Four pictures under each other: normal, under the mouse, pressed, disabled. */
+@utility game-button {
+  background-size: 100% 400%;
+  cursor: pointer;
+
+  &:hover {
+    background-position-y: calc(100% / 3);
+  }
+  &:active,
+  &[aria-pressed='true'] {
+    background-position-y: calc(200% / 3);
+  }
+  &:disabled {
+    background-position-y: 100%;
+    cursor: default;
+  }
+  &:focus-visible {
+    outline: 2px solid #ffd666;
+  }
+}
+
+/* The original's scroll bar, whose track is part of the pictures of the screens. */
+@utility game-scroll {
+  /* Without arrows while there is nothing to scroll, but never over the track in the picture. */
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-color: var(--color-ink) transparent;
+  }
+  &::-webkit-scrollbar {
+    width: 17px;
+  }
+  &::-webkit-scrollbar-button:single-button {
+    height: 17px;
+  }
+  &::-webkit-scrollbar-button:single-button:decrement {
+    background-image: url('/assets/ui/scroll-up.webp');
+  }
+  &::-webkit-scrollbar-button:single-button:increment {
+    background-image: url('/assets/ui/scroll-down.webp');
+  }
+  &::-webkit-scrollbar-thumb {
+    min-height: 17px;
+    border: 3px solid transparent;
+    border-image: url('/assets/ui/scroll-bar.webp') 3 fill;
+  }
+}
+
+/* The bar on the left of the chat in a match, whose picture has the arrows in it. */
+@utility chat-scroll {
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+  direction: rtl;
+
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-color: #fff #0008;
+  }
+  &::-webkit-scrollbar {
+    width: 24px;
+    background-image: url('/assets/ui/chat-scroll.webp');
+  }
+  &::-webkit-scrollbar-button:single-button {
+    height: 19px;
+  }
+  &::-webkit-scrollbar-thumb {
+    min-height: 17px;
+    border: solid transparent;
+    border-width: 0 3px 0 6px;
+    background: url('/assets/ui/chat-thumb.webp') 0 0 / 100% 100% no-repeat padding-box;
+  }
+}
+
+/* A card that is turned over, with the times of the original: eight pictures in 200 ms, of which
+   the last is a glow that fades. They are a quarter of the size, and larger than the card. */
+@utility card-turning {
+  position: absolute;
+  left: -11px;
+  top: -1px;
+  width: 128px;
+  height: 256px;
+  background-size: 1024px 256px;
+  pointer-events: none;
+  animation:
+    card-turn 200ms steps(7) both,
+    card-swell 200ms,
+    card-glow 1300ms linear 200ms both;
+}
+@utility card-front {
+  width: 112px;
+  height: 157px;
+  background-repeat: no-repeat;
+  animation: card-appear 1ms 200ms both;
+}
+@keyframes card-turn {
+  to {
+    background-position-x: -896px;
+  }
+}
+@keyframes card-swell {
+  50% {
+    scale: 1.2;
+  }
+}
+@keyframes card-glow {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes card-appear {
+  from {
+    opacity: 0;
+  }
+}

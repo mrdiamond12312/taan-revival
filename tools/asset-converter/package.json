@@ -1,0 +1,23 @@
+{
+  "name": "@taan/asset-converter",
+  "version": "0.0.0",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "convert:maps": "tsx src/convert-maps.ts",
+    "convert:sprites": "tsx src/convert-sprites.ts",
+    "convert:ui": "tsx src/convert-ui.ts",
+    "test": "node ../../tools/run-vitest.mjs",
+    "tsc": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@taan/game": "0.0.0",
+    "sharp": "^0.35.6",
+    "tsx": "^4.0.0"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.12",
+    "wasm-media-encoders": "^0.7.0"
+  }
+}

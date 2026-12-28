@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  // Compiles @taan/game to where Node finds it from dist/main.js.
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "bundler",
+    "types": [],
+    "rootDir": "../../packages/game/src",
+    "outDir": "./dist/node_modules/@taan/game"
+  },
+  "include": ["../../packages/game/src"],
+  "exclude": ["../../packages/game/src/**/*.spec.ts", "../../packages/game/src/**/*.test.ts"]
+}

@@ -1,0 +1,73 @@
+name: taan-web
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: taan
+      POSTGRES_DB: taan
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      # For the server in development and its tests, from this machine only.
+      - 127.0.0.1:5433:5432
+    healthcheck:
+      # Over TCP: the first start answers on the local socket before it is ready.
+      test: pg_isready -h 127.0.0.1 -U taan
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  server:
+    # Named in .env to use one from a registry.
+    image: ${SERVER_IMAGE:-taan-web-server}
+    build:
+      context: .
+      dockerfile: apps/server/Dockerfile
+    environment:
+      PORT: 3001
+      ENABLE_DOCUMENTATION: 'false'
+      DATABASE_URL: postgres://taan:${POSTGRES_PASSWORD:?copy .env.example to .env}@postgres:5432/taan
+      JWT_SECRET: ${JWT_SECRET:?copy .env.example to .env}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?copy .env.example to .env}
+      MAPS_FOLDER: /maps
+      OUTFITS_FILE: /outfits/index.json
+    # Never more than one core, bots and all, so that whatever else runs on a small machine keeps the
+    # others. With 100 players it takes some 230 MB.
+    cpus: 1
+    mem_limit: 768m
+    volumes:
+      - ./apps/web/public/assets/maps:/maps:ro
+      - ./apps/web/public/assets/outfits:/outfits:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: wget -qO- http://127.0.0.1:3001/api/v1/health
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  web:
+    image: ${WEB_IMAGE:-taan-web-web}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    volumes:
+      # Never in the image: the converted assets belong to their owners.
+      - ./apps/web/public/assets:/usr/share/nginx/converted/assets:ro
+    ports:
+      # Put a TLS proxy in front to serve others: the session cookie needs https or localhost.
+      - 127.0.0.1:8088:8080
+    depends_on:
+      server:
+        condition: service_healthy
+        # nginx looks up the server's address once, when it starts.
+        restart: true
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

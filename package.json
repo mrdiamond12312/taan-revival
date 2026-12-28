@@ -1,0 +1,54 @@
+{
+  "name": "taan-web",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "tools/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w @taan/web",
+    "dev:server": "npm run start:dev -w @taan/server",
+    "assets:maps": "npm run convert:maps -w @taan/asset-converter --",
+    "assets:sprites": "npm run convert:sprites -w @taan/asset-converter --",
+    "assets:ui": "npm run convert:ui -w @taan/asset-converter --",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "tsc": "npm run tsc --workspaces --if-present",
+    "lint": "npm run lint:js && npm run lint:prettier && npm run tsc",
+    "lint:js": "eslint --cache --max-warnings 0 .",
+    "lint:fix": "eslint --cache --fix . && prettier --write .",
+    "lint:prettier": "prettier --check .",
+    "prepare": "husky"
+  },
+  "lint-staged": {
+    "*.{js,mjs,ts,tsx}": "eslint --max-warnings 0 --fix",
+    "*.{js,mjs,ts,tsx,less,css,md,json,yml}": "prettier --write"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^20.5.3",
+    "@commitlint/config-conventional": "^20.5.3",
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^20.19.43",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "eslint-import-resolver-typescript": "^4.4.6",
+    "eslint-plugin-import-x": "^4.20.4",
+    "eslint-plugin-no-relative-import-paths": "^1.7.3",
+    "eslint-plugin-prettier": "^5.5.7",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.1",
+    "husky": "^9.1.7",
+    "lint-staged": "^16.4.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^4.1.12"
+  }
+}

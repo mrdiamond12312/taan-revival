@@ -1,0 +1,17 @@
+node_modules
+dist
+coverage
+.eslintcache
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+
+# Converted from the original client. Never commit: they belong to their owners.
+apps/web/public/assets
+graphify-out
+refs
+
+# Working notes, kept on this machine only.
+CLAUDE.md
+.claude

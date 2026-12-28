@@ -1,0 +1,15 @@
+{
+  "name": "@taan/game",
+  "version": "0.0.0",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "test": "node ../../tools/run-vitest.mjs",
+    "tsc": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "vitest": "^4.1.12"
+  }
+}

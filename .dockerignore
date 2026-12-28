@@ -1,0 +1,12 @@
+.git
+.claude
+.husky
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+**/*.tsbuildinfo
+.eslintcache
+graphify-out
+apps/web/public/assets
+refs
