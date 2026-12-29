@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 import { getUiUrl } from '@/constants/ui-art';
+import { playUiSound } from '@/helpers/ui-sounds';
 
 type TGameDialogProps = {
   /** Or `children` draw the window themselves. */
@@ -38,9 +39,14 @@ const GameDialog: React.FC<TGameDialogProps> = ({
   const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
-    dialog?.showModal();
+    if (!dialog) return;
+    // Itself, or the browser chooses a field, and a phone opens its keyboard.
+    dialog.autofocus = true;
+    dialog.showModal();
+    playUiSound('open');
     return () => {
-      dialog?.close();
+      dialog.close();
+      playUiSound('close');
     };
   }, []);
 
@@ -48,7 +54,8 @@ const GameDialog: React.FC<TGameDialogProps> = ({
     <dialog
       ref={dialogRef}
       aria-label={label}
-      className="m-auto max-h-none max-w-none overflow-visible bg-transparent bg-no-repeat text-sm text-ink backdrop:bg-black/40"
+      // Not by `m-auto`: that puts a window wider than a phone at its left edge, before it is scaled.
+      className="fixed top-1/2 left-1/2 m-0 -translate-1/2 max-h-none max-w-none overflow-visible bg-transparent bg-no-repeat text-sm text-ink outline-none backdrop:bg-black/40"
       style={{
         width,
         height,

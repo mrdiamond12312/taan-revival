@@ -108,8 +108,8 @@ const SKILLS: Record<TBotLevel, Omit<TSkill, 'getTimeSpent'>> = {
     angleWorth: 60,
   },
   normal: {
-    powerError: 0.03,
-    angleError: 2,
+    powerError: 0.04,
+    angleError: 2.7,
     isLearning: true,
     angles: 5,
     near: 50,
@@ -186,6 +186,11 @@ const TRAIT_SHARE = 1.8;
  */
 const LOB = { from: 0.45, to: 1 };
 const FLAT = { from: 0, to: 0.4 };
+/** Of the pissed, who also value a hole below someone at least so much, unless they are beginners. */
+const HIGH = { from: 0.85, to: 1 };
+const PISSED_DIG_WORTH = 250;
+/** `angleWorth` of those whose character it is to fire high or low. */
+const TRAIT_ANGLE_WORTH = 150;
 /** A missile this near a teammate may hit it, with a small mistake. */
 const PASSING = 60;
 /** Pixels off at which it still looks where each missile of a spread lands, and at how many of them. */
@@ -230,6 +235,13 @@ const getError = (last: TBotShot | undefined, next: Omit<TBotShot, 'error'>): nu
 const DIGGERS = ['fan', 'marbles', 'gravitydagger'];
 
 const isAlive = ({ health }: TCharacter): boolean => health > 0;
+const countItems = ({ items }: TCharacter): number => items.filter(Boolean).length;
+/** Whether the teammate who plays next has fewer items, and so more use for a box. */
+const isMateInNeed = ({ mode, characters }: TMatchState, bot: TCharacter): boolean => {
+  // They stand in order of play.
+  const next = characters.find((c) => isAlive(c) && c.team === bot.team && c.id !== bot.id);
+  return hasItems(mode) && next !== undefined && countItems(next) < countItems(bot);
+};
 const toElevation = (angle: number, facing: 1 | -1) => (facing === 1 ? angle : 180 - angle);
 const toAngle = (elevation: number, facing: 1 | -1) => (facing === 1 ? elevation : 180 - elevation);
 
@@ -314,9 +326,11 @@ const aim = (
   const willUse = willUseSpecial && bot.charge >= MAX_CHARGE ? [SPECIAL_ITEM] : [];
   const shot = planShot({ ...bot, usedItems: [...bot.usedItems, ...willUse] }, weapon);
   const needsBox = hasItems(state.mode)
-    ? bot.items.filter(Boolean).length < ITEM_SLOTS
+    ? countItems(bot) < ITEM_SLOTS
     : state.gauges[bot.team] < MAX_GAUGE;
-  const boxWorth = needsBox ? skill.boxWorth * (trait === 'collector' ? TRAIT_SHARE : 1) : 0;
+  const isCollector = trait === 'collector';
+  const wantsBox = needsBox && (isCollector || !isMateInNeed(state, bot));
+  const boxWorth = wantsBox ? skill.boxWorth * (isCollector ? TRAIT_SHARE : 1) : 0;
 
   const danger = DANGER * (trait === 'careful' ? TRAIT_SHARE : 1);
   const mateShare = Math.max(0, 1 + getAbility(bot, ABILITY.friendlyFire) / 100);
@@ -351,14 +365,19 @@ const aim = (
   ): number => {
     const share = (ground?.(point, shot.crater) ?? 0) * holes;
     if (share >= 1) return skill.digWorth;
-    // Whoever plays it out sees what it is worth.
+    // Whoever plays it out sees what it is worth. The pissed dig for its own sake.
+    if (trait === 'pissed') return Math.max(skill.digWorth, PISSED_DIG_WORTH) * share;
     if (skill.digsAlways && DIGGERS.includes(weapon.id)) return skill.digWorth * share;
     const isShorter = share > 0 && 1 / share < Math.min(DIG_PATIENCE, enemy.health / hurt);
     return isShorter ? (skill.digWorth * share) / 2 : 0;
   };
   /** Nobody fires at the same angle turn after turn. */
   const mood = getMood(state, bot, 'angle');
-  const { from, to } = weapon.flightFade ? FLAT : LOB;
+  const isFlat = weapon.flightFade !== undefined || trait === 'direct';
+  const { from, to } = isFlat ? FLAT : trait === 'pissed' ? HIGH : LOB;
+  // Whose character it is to fire that way gives up more for it.
+  const angleWorth =
+    trait === 'pissed' || trait === 'direct' ? TRAIT_ANGLE_WORTH : skill.angleWorth;
   const wantedHeight = from + (to - from) * mood;
   const isSpread = shot.missiles.some(({ offset }) => offset !== 0);
   const volley = shot.missiles.slice(0, shot.missiles.length / volleys);
@@ -477,7 +496,7 @@ const aim = (
     const liked = isSpread ? elevation : lowest + (highest - lowest) * wantedHeight;
     const kept = last?.facing === facing ? last.elevation : liked;
     const wanted = isSteep ? highest : kept;
-    let rank = miss + (Math.abs(elevation - wanted) / (highest - lowest)) * skill.angleWorth;
+    let rank = miss + (Math.abs(elevation - wanted) / (highest - lowest)) * angleWorth;
     if (isSpread && !isGuess && miss < SPREAD.reach) {
       rank -= getSpreadWorth(shooter, { angle, power });
     }
@@ -679,6 +698,8 @@ const FRIEND_WORTH = 2;
 const DIG_SHARE = { digger: 1, other: 0.5 };
 /** Health a digger gives for each pixel an enemy goes down, where it loses its aim. */
 const DROP_WORTH = 1;
+/** The same the pissed give for each degree an enemy leans otherwise after it: it has to aim anew. */
+const TILT_WORTH = 3;
 /** About how many plain missiles take as long to follow as one that homes in. */
 const HOMING_EFFORT = 3;
 /** With every item one shot can have a hundred, which is enough whatever it hits. */
@@ -847,11 +868,13 @@ const rehearse = (
   const { rehearsals, rehearsedMissiles, replies } = skill;
   const affordable = Math.min(rehearsals, Math.floor(rehearsedMissiles / effort));
   if (affordable < 2) return undefined;
-  const isDigger = DIGGERS.includes(bot.weaponId);
+  const isPissed = trait === 'pissed';
+  const isDigger = isPissed || DIGGERS.includes(bot.weaponId);
   const digShare = isDigger ? DIG_SHARE.digger : DIG_SHARE.other;
   /** What the holes below an enemy that is still there are worth, in health. */
   const judgeHoles = (before: TCharacter, after: TCharacter, dug: TTerrain): number => {
-    const dropped = isDigger ? Math.max(0, after.y - before.y) * DROP_WORTH : 0;
+    const tilted = isPissed ? Math.abs(after.slope - before.slope) * TILT_WORTH : 0;
+    const dropped = tilted + (isDigger ? Math.max(0, after.y - before.y) * DROP_WORTH : 0);
     const ground = countGround(terrain, before.x, before.y);
     if (!ground) return dropped;
     const left = countGround(dug, after.x, after.y) ?? 0;
@@ -1282,8 +1305,10 @@ const isDeadly = (
 };
 
 /** An item worth less than what a box may bring, to throw away while there are boxes to catch. */
-const findJunk = (state: TMatchState, { items }: TCharacter): number | undefined => {
-  if (state.boxes.length === 0 || items.filter(Boolean).length < ITEM_SLOTS) return undefined;
+const findJunk = (state: TMatchState, bot: TCharacter): number | undefined => {
+  const { items } = bot;
+  if (state.boxes.length === 0 || countItems(bot) < ITEM_SLOTS) return undefined;
+  if (isMateInNeed(state, bot)) return undefined;
   const [weakest] = items
     .flatMap((item, slot) => (item ? [{ slot, strength: getItemStrength(item, false) }] : []))
     .sort((a, b) => a.strength - b.strength);

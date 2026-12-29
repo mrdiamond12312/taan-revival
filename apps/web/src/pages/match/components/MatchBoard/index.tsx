@@ -41,6 +41,7 @@ const MatchBoard: React.FC<TMatchBoardProps> = (props) => {
     me,
     active,
     isMyTurn,
+    canAim,
     isGhost,
     isCameraFree,
     toggleCamera,
@@ -50,7 +51,7 @@ const MatchBoard: React.FC<TMatchBoardProps> = (props) => {
     canUseSpecial,
     applySpecial,
     isResultShown,
-    viewRef,
+    minimapRefs,
     isLoading,
     loadedShare,
     loading,
@@ -131,7 +132,7 @@ const MatchBoard: React.FC<TMatchBoardProps> = (props) => {
                   map={props.map}
                   state={state}
                   playerId={props.playerId}
-                  viewRef={viewRef}
+                  {...minimapRefs}
                   onLook={(x, y) => {
                     lookAt?.(x, y);
                   }}
@@ -141,7 +142,7 @@ const MatchBoard: React.FC<TMatchBoardProps> = (props) => {
                   <button
                     type="button"
                     className="glass-button"
-                    style={place(656, 44, 128, 32)}
+                    style={place(628, 44, 128, 32)}
                     onClick={toggleCamera}
                   >
                     {isCameraFree ? t('Follow the shots') : t('Free camera')}
@@ -225,7 +226,9 @@ const MatchBoard: React.FC<TMatchBoardProps> = (props) => {
           </div>
         </GameScreen>
         {isRulerShown && state && !isResultShown && <Ruler />}
-        {controls && !isResultShown && <TouchControls controls={controls} isMyTurn={isMyTurn} />}
+        {controls && !isResultShown && (
+          <TouchControls controls={controls} isMyTurn={isMyTurn} canAim={canAim} />
+        )}
 
         {isLeaveAsked && (
           <GameDialog

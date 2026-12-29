@@ -6,6 +6,8 @@ import sharp from 'sharp';
 
 import { readArchive, type TFiles } from './client-files';
 import { decodeDds, type TImage } from './dds-image';
+import { drawMapPicture, type TMapView } from './map-picture';
+import { parseMapScene } from './map-scene';
 import { parseScene } from './scene-file';
 import { renderQuads } from './scene-renderer';
 import { parseButton, parseDigits } from './ui-layout';
@@ -387,7 +389,18 @@ const PICTURES: Record<string, Record<string, TPicture>> = {
     'option-knob': single('frame', 36, 18, -5, -100),
     'option-bar': single('frame', 169, 11, -5, -170),
   },
-  minimap: { 'minimap-title': single('minimap_background_frame_02', 69, 13) },
+  minimap: {
+    'minimap-title': single('minimap_background_frame_02', 70, 13),
+    'minimap-background': single('minimap_background', 4, 256),
+    'minimap-red-live': single('minimap_redteam_live', 7, 7),
+    'minimap-red-ghost': single('minimap_redteam_ghost', 7, 7),
+    'minimap-red-me': single('minimap_redteam_me', 13, 13),
+    'minimap-red-turn': single('minimap_turnpointer_red', 9, 5),
+    'minimap-blue-live': single('minimap_blueteam_live', 7, 7),
+    'minimap-blue-ghost': single('minimap_blueteam_ghost', 7, 7),
+    'minimap-blue-me': single('minimap_blueteam_me', 13, 13),
+    'minimap-blue-turn': single('minimap_turnpointer_blue', 9, 5),
+  },
 };
 
 const BUTTONS: Record<string, Record<string, string>> = {
@@ -509,6 +522,10 @@ const BUTTONS: Record<string, Record<string, string>> = {
     'chat-guild': 'chat_bt_guild',
   },
   style: { close: 'button/button_close' },
+  minimap: {
+    'minimap-larger': 'minimap_button_plus',
+    'minimap-smaller': 'minimap_button_minus',
+  },
   turninf: { skip: 'tif_button_skip' },
   gameinf: {
     'give-up': 'gui_bt_die',
@@ -581,6 +598,23 @@ const open = (file: Buffer) => {
 
 const cut = (file: Buffer, box?: TBox): Promise<Buffer> =>
   (box ? open(file).extract(box) : open(file)).ensureAlpha().png().toBuffer();
+
+/** By their names in small letters, as scenes do not care for capitals. */
+const readTextures = async (files: TFiles): Promise<Map<string, TImage>> => {
+  const textures = new Map<string, TImage>();
+  for (const [path, file] of files) {
+    const extension = extname(path).toLowerCase();
+    const name = basename(path, extname(path)).toLowerCase();
+    // Where there are both, maps show the DDS.
+    if (extension !== '.dds' && (extension !== '.png' || textures.has(name))) continue;
+    const { data, info } = await open(file)
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    textures.set(name, { width: info.width, height: info.height, pixels: data });
+  }
+  return textures;
+};
 
 type TLayer = { input: Buffer; left: number; top: number };
 
@@ -681,6 +715,23 @@ const convertDigits = async (files: TFiles, fonts: (typeof DIGITS)[string]) => {
 const MAP_PICTURE = { left: 0, top: 0, width: 299, height: 111 };
 const MAP_NAME = { left: 0, top: 0, width: 114, height: 28 };
 
+/** These have no picture in the client, so they get a part of their scene, as the others show. */
+const MISSING_PICTURES: Record<string, TMapView> = {
+  horrorbeach: { x: 0, y: 500, top: 350 },
+  oing: { x: 1000, y: 200, top: 150 },
+};
+
+const drawMissingPictures = async () => {
+  const folder = join(OUTPUT, 'maps');
+  await mkdir(folder, { recursive: true });
+  for (const [id, view] of Object.entries(MISSING_PICTURES)) {
+    const files = await readArchive(`map/${id}`);
+    const { scene } = parseMapScene(id, fileOf(files, 'map.0m'));
+    const picture = await drawMapPicture(scene, await readTextures(files), view, MAP_PICTURE);
+    await writeFile(join(folder, `${id}-picture.webp`), picture);
+  }
+};
+
 const convertMapIcons = async () => {
   const folder = join(OUTPUT, 'maps');
   await mkdir(folder, { recursive: true });
@@ -692,6 +743,8 @@ const convertMapIcons = async () => {
     // Maps that never got a name have an empty square instead.
     if (isName && decodeDds(file).width < MAP_NAME.width) continue;
     const id = name.replace(/^(lobbyicon|mapicon_enable)_/, '');
+    // Its plate says "all random".
+    if (isName && id === 'oing') continue;
     await sharp(await cut(file, isName ? MAP_NAME : MAP_PICTURE))
       .webp({ quality: 92 })
       .toFile(join(folder, `${id}-${isName ? 'name' : 'picture'}.webp`));
@@ -855,16 +908,7 @@ const getLength = (node: TSceneNode): number =>
 /** Each badge as an animated picture, and all of them side by side as they are at first. */
 const convertLevels = async () => {
   const files = await readArchive('ui/ui_level');
-  const textures = new Map<string, TImage>();
-  for (const [path, file] of files) {
-    if (!['.png', '.dds'].includes(extname(path))) continue;
-    const { data, info } = await open(file)
-      .ensureAlpha()
-      .raw()
-      .toBuffer({ resolveWithObject: true });
-    const { width, height } = info;
-    textures.set(basename(path, extname(path)), { width, height, pixels: data });
-  }
+  const textures = await readTextures(files);
   const names = Array.from({ length: LAST_BADGE }, (_, index) =>
     String(index + 1).padStart(3, '0'),
   );
@@ -901,6 +945,7 @@ await mkdir(OUTPUT, { recursive: true });
 const archives = new Set([PICTURES, BUTTONS, DIGITS].flatMap((group) => Object.keys(group)));
 await Promise.all([
   convertMapIcons(),
+  drawMissingPictures(),
   convertMissionIcons(),
   convertSpeech(),
   convertLevels(),

@@ -59,6 +59,8 @@ type TRunningMatch = {
   /** How much longer this turn's time may stand still. */
   pauseLeft: number;
   chargingSince?: number;
+  /** Everyone's last shot, from where it stood, by id: the ghosts of bots expect another like it. */
+  shotPaths: Map<string, { x: number; y: number }[]>;
   /** How many percent those have who still load it, by id. Until nobody does, no turn begins. */
   loading: Map<string, number>;
 };
@@ -243,6 +245,7 @@ export class MatchService implements OnModuleDestroy {
       turnTime: room.turnTime,
       turnEndsAt: 0,
       pauseLeft: 0,
+      shotPaths: new Map(),
       loading: new Map(room.players.filter(({ id }) => !bots.has(id)).map(({ id }) => [id, 0])),
     };
     this.matches.set(room.id, match);
@@ -394,8 +397,14 @@ export class MatchService implements OnModuleDestroy {
 
     const { state } = result;
     const isNewTurn = state.turn !== match.state.turn;
-    match.state = state;
     const { events } = result;
+    const shooter = match.state.characters.find(({ id }) => id === match.state.activeId);
+    const missile = events.find(({ type }) => type === 'missile');
+    if (shooter && missile?.type === 'missile') {
+      const path = missile.path.map(({ x, y }) => ({ x: x - shooter.x, y: y - shooter.y }));
+      match.shotPaths.set(shooter.id, path);
+    }
+    match.state = state;
     if (state.winner) {
       const basePay = this.finish(roomId, match, String(state.winner));
       this.resultCards.open(roomId, basePay, state, playbackOf(events, state));
@@ -411,8 +420,14 @@ export class MatchService implements OnModuleDestroy {
 
   /** What bots without the turn do as one begins. It shows once everyone has seen the last turn. */
   private playBotGhosts(roomId: string, match: TRunningMatch, playback: number): void {
+    const active = match.state.characters.find(({ id }) => id === match.state.activeId);
+    const { width, height } = match.terrain;
+    const path = active ? (match.shotPaths.get(active.id) ?? []) : [];
+    const shotPath = path
+      .map(({ x, y }) => ({ x: x + (active?.x ?? 0), y: y + (active?.y ?? 0) }))
+      .filter(({ x, y }) => x >= 0 && x <= width && y >= 0 && y <= height);
     const events = [...match.bots.keys()].flatMap((id) =>
-      chooseGhostActions(match.state, id).flatMap((action) => {
+      chooseGhostActions(match.state, id, shotPath).flatMap((action) => {
         const result = applyGhostAction(match.state, match.terrain, id, action);
         if (!result.ok) return [];
         match.state = result.state;

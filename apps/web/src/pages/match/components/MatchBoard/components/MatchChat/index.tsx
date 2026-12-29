@@ -1,5 +1,6 @@
 import { MAX_CHAT_LENGTH } from '@taan/game';
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import ChatLine from '@/components/ChatBox/components/ChatLine';
 import { useChatBox } from '@/components/ChatBox/hooks/useChatBox';
@@ -33,8 +34,10 @@ const MatchChat: React.FC = () => {
   /** What was said before the match shows only in the open panel. */
   const [lastOldId] = useState(() => lines.at(-1)?.id ?? 0);
   useChatKey(() => {
-    setIsOpen(true);
-    // It may be open already, and have lost the focus to the map.
+    // The field has to be there first. Only the key leads into it: a phone would open its keyboard.
+    flushSync(() => {
+      setIsOpen(true);
+    });
     inputRef.current?.focus();
   });
 
@@ -96,7 +99,6 @@ const MatchChat: React.FC = () => {
           )}
           <input
             ref={inputRef}
-            autoFocus
             aria-label={t('Message')}
             placeholder={placeholder}
             autoComplete="off"

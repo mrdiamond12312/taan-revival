@@ -63,6 +63,7 @@ const WeaponDialog: React.FC<TWeaponDialogProps> = ({ weaponId, onSelect, onClos
             type="button"
             aria-label={getWeaponName(id)}
             aria-pressed={isSelected}
+            data-sound="select"
             className="cursor-pointer hover:brightness-110"
             style={{
               ...place(left, top, 87, 101),

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { getSex, PART, pickOutfit, putOn, tryOn, type TOutfit } from '../src';
+import { getSex, PART, pickOutfit, putOn, suggestOutfit, tryOn, type TOutfit } from '../src';
 
 const make = (id: number, type: number): TOutfit => ({
   id,
@@ -24,6 +24,22 @@ it('keeps clothes, hair and face below what a player wears, and a costume on top
     const look = pickOutfit(String(id), outfits, [5, 3]);
     expect(look).toEqual([getSex(String(id)) === 1 ? 'male' : 'female', '1', '2', '3', '5']);
     expect(pickOutfit(String(id), outfits, [])).toEqual(pickOutfit(String(id), outfits));
+  }
+});
+
+it('suggests one of every kind but a costume to a new player', () => {
+  const kinds = [PART.head, PART.eye, PART.mouth, PART.glasses, PART.ear, PART.face];
+  const all = [
+    ...outfits,
+    ...kinds.map((type) => make(10 + type, type)),
+    { ...make(6, PART.hat), sex: 2 as const },
+  ];
+  for (let id = 0; id < 30; id++) {
+    const suggested = suggestOutfit(String(id), all, 1);
+    const types = suggested.map((itemId) => all.find((o) => o.id === itemId)?.type ?? 0);
+    expect(types.sort()).toEqual([PART.clothes, PART.hair, PART.hat, ...kinds].sort());
+    expect(suggested).not.toContain(6);
+    expect(suggestOutfit(String(id), all, 1)).toEqual(suggested);
   }
 });
 

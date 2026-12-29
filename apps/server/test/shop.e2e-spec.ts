@@ -454,7 +454,9 @@ it('makes one character for each account, with free clothes and a name of its ow
   await make(first, { outfit: [1, 1] }).expect(400);
   // Two hats, clothes for men, and what is not for sale.
   await make(first, { outfit: [1, 2] }).expect(400);
+  await make(first, { outfit: [1], spare: [2] }).expect(400);
   await make(first, { outfit: [6] }).expect(403);
+  await make(first, { outfit: [], spare: [6] }).expect(403);
   await make(first, { outfit: [5] }).expect(404);
 
   // Sent twice at once, it is made once.
@@ -474,5 +476,9 @@ it('makes one character for each account, with free clothes and a name of its ow
   // The same name in other letters, or with its accents apart.
   await make(second, { name: 'HOÀNG' }).expect(409);
   await make(second, { name: 'Hoàng'.normalize('NFD') }).expect(409);
-  await make(second, { name: 'login_1', outfit: [] }).expect(201);
+  // What was taken off waits in the bag.
+  await make(second, { name: 'login_1', outfit: [3], spare: [1] }).expect(201);
+  const bag = dataOf(await get('wardrobe').set('Cookie', second)) as Record<string, number[]>;
+  expect(bag.owned?.sort()).toEqual([1, 3]);
+  expect(bag.worn).toEqual([3]);
 });

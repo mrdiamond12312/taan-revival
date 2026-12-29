@@ -299,14 +299,29 @@ describe('items', () => {
     }
   });
 
-  it('adds a box each turn, never too many', () => {
-    const { terrain, state } = start([]);
-    let current = state;
-    for (let turn = 0; turn < 30; turn++) {
-      current = expectOk(applyAction(current, terrain, { type: 'pass' })).state;
+  it('leaves a box on the way of each shot, however steep, on the map', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const { terrain, state } = start([]);
+      const characters = state.characters.map((c) => (c.id === 'p0' ? { ...c, slope: 30 } : c));
+      const steep = { ...SHOT, angle: 82, power: 1 };
+      const result = applyAction({ ...state, characters, seed }, terrain, steep);
+      const { state: next, events } = expectOk(result);
+      const path = events.flatMap((event) => (event.type === 'missile' ? event.path : []));
+      expect(Math.min(...path.map(({ y }) => y))).toBeLessThan(0);
+      const [box, ...others] = next.boxes;
+      expect(others).toEqual([]);
+      const { x = NaN, y = NaN } = box ?? {};
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(Math.min(...path.map((p) => Math.hypot(p.x - x, p.y - y)))).toBeLessThan(1);
     }
-    expect(current.boxes).toHaveLength(10);
-    expect(new Set(current.boxes.map(({ id }) => id)).size).toBe(10);
+  });
+
+  it('leaves none without a shot, and never too many', () => {
+    const { terrain, state } = start([]);
+    expect(expectOk(applyAction(state, terrain, { type: 'pass' })).state.boxes).toEqual([]);
+    const boxes = Array.from({ length: 10 }, (_, id) => ({ id, x: 2000, y: 0 }));
+    const { state: full } = expectOk(applyAction({ ...state, boxes }, terrain, SHOT));
+    expect(full.boxes).toHaveLength(10);
   });
 });
 

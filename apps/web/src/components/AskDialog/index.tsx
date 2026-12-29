@@ -37,8 +37,6 @@ const AskDialog: React.FC<TAskDialogProps> = ({
       <form className="flex flex-col gap-3 px-4 pt-2" onSubmit={submit}>
         <p className="m-0 h-14 whitespace-pre-line">{text}</p>
         <input
-          // It is what the window was opened for.
-          autoFocus
           aria-label={label}
           autoComplete="off"
           maxLength={maxLength}

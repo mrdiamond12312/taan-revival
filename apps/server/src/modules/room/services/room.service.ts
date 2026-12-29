@@ -31,6 +31,17 @@ const BOT_NAMES: Record<TBotTrait, string> = {
   collector: 'Nhặt quà',
   careful: 'Cẩn thận',
   joker: 'Quậy',
+  pissed: 'Khó chịu 🐄',
+  direct: 'Thẳng tính',
+  cocky: 'Ngông',
+};
+
+const nameBot = (trait: TBotTrait, others: readonly TRoomPlayer[]): string => {
+  const names = new Set(others.map(({ name }) => name));
+  let number = 1;
+  let name = BOT_NAMES[trait];
+  while (names.has(name)) name = `${BOT_NAMES[trait]} ${++number}`;
+  return name;
 };
 
 const countTeam = (room: TRoom, team: TTeam): number =>
@@ -148,6 +159,10 @@ export class RoomService {
     if (addBot !== undefined) this.addBot(room, addBot);
     const bot = room.players.find(({ id, botLevel }) => botLevel && id === setBot?.id);
     if (bot && setBot?.level) bot.botLevel = setBot.level;
+    if (bot && setBot?.trait && setBot.trait !== bot.botTrait) {
+      bot.botTrait = setBot.trait;
+      bot.name = nameBot(setBot.trait, room.players);
+    }
     if (bot && setBot?.weaponId) bot.weaponId = setBot.weaponId;
     if (bot && setBot?.hasSet !== undefined) bot.hasSet = setBot.hasSet;
     if (bot && setBot?.hasRing !== undefined) bot.hasRing = setBot.hasRing;
@@ -249,18 +264,14 @@ export class RoomService {
   private addBot(room: TRoom, slot: number): void {
     if (room.mode === 'mission') throw new WsException('Bots do not play missions');
     this.checkFree(room, slot);
-    const names = new Set(room.players.map(({ name }) => name));
     const used = new Set(room.players.map(({ botTrait }) => botTrait));
     // Another one than the others are, while there are any left.
     const unused = BOT_TRAITS.filter((trait) => !used.has(trait));
     const choices = unused.length > 0 ? unused : BOT_TRAITS;
     const botTrait = choices[randomInt(choices.length)] ?? 'joker';
-    let number = 1;
-    let name = BOT_NAMES[botTrait];
-    while (names.has(name)) name = `${BOT_NAMES[botTrait]} ${++number}`;
     room.players.push({
       id: randomUUID(),
-      name,
+      name: nameBot(botTrait, room.players),
       team: getTeamSlots(1).includes(slot) ? 1 : 2,
       slot,
       isReady: true,

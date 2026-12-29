@@ -41,6 +41,7 @@ const ColorPanel: React.FC<TColorPanelProps> = ({ item, dyes, onChange }) => {
                 art={art}
                 label={t('Color {number}', { number: slot + 1 })}
                 aria-pressed={slot === index}
+                data-sound="select"
                 style={place(18, 435 + slot * 19)}
                 onClick={() => {
                   setIndex(slot);
@@ -68,6 +69,7 @@ const ColorPanel: React.FC<TColorPanelProps> = ({ item, dyes, onChange }) => {
                 key={label}
                 type="button"
                 aria-pressed={number === tab}
+                data-sound="select"
                 className="h-[21px] w-[64px] cursor-pointer rounded-t bg-[#8f7460] text-[11px] font-bold text-[#d8c9b4] hover:brightness-110 aria-pressed:bg-[#a98d58] aria-pressed:text-white"
                 onClick={() => {
                   setTab(number);

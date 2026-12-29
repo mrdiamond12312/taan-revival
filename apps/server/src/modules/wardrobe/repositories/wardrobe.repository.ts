@@ -51,18 +51,23 @@ export class WardrobeRepository {
     return this.jewelry.find({ where: { userId }, order: { id: 'ASC' } });
   }
 
-  /** With these clothes on, and nothing else. */
+  /** With the clothes of `outfit` on, and nothing else; `spare` goes into the bag. */
   async createCharacter(
     userId: string,
     character: { name: string; sex: TSex },
-    itemIds: number[],
+    outfit: number[],
+    spare: number[],
   ): Promise<'made' | 'taken' | 'exists'> {
     try {
       return await changeAlone(this.items.manager, userId, async (manager) => {
         const made = await manager.update(UserEntity, { id: userId, name: IsNull() }, character);
         if (!made.affected) return 'exists';
         await manager.update(OwnedItemEntity, { userId }, { isWorn: false });
-        const items = itemIds.map((itemId) => ({ userId, itemId, isWorn: true }));
+        const items = [...outfit, ...spare].map((itemId) => ({
+          userId,
+          itemId,
+          isWorn: outfit.includes(itemId),
+        }));
         await manager.save(OwnedItemEntity, items);
         return 'made';
       });

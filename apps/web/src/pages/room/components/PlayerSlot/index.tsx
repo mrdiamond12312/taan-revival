@@ -1,4 +1,4 @@
-import { getForm, getWeaponName, type TRoomPlayer } from '@taan/game';
+import { getForm, getWeaponName, type TBotLevel, type TRoomPlayer } from '@taan/game';
 
 import GameButton from '@/components/GameButton';
 import GuildBar from '@/components/GuildBar';
@@ -21,7 +21,15 @@ type TPlayerSlotProps = {
   onInfo?: () => void;
   onLevel?: () => void;
   onWeapon?: () => void;
+  onTrait?: () => void;
   onGear?: (change: { hasSet?: boolean; hasRing?: boolean }) => void;
+};
+
+const LEVEL_COLORS: Record<TBotLevel, string> = {
+  easy: 'bg-green-800',
+  normal: 'bg-blue-800',
+  hard: 'bg-orange-800',
+  nightmare: 'bg-red-900',
 };
 
 /** What the host can take from a bot: the pictures of some clothes and of the diamond ring. */
@@ -40,6 +48,7 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
   onInfo,
   onLevel,
   onWeapon,
+  onTrait,
   onGear,
 }) => {
   const isRed = player.team === 1;
@@ -47,7 +56,8 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
   const statusTop = player.guild ? 44 : 24;
   const nameLeft = player.level ? 36 : 10;
   const feet = isRed ? 71 : 135;
-  const addFriendLeft = onKick ? 164 : 185;
+  /** Of a friend to add, or of a bot's character: never both. */
+  const iconLeft = onKick ? 164 : 185;
   return (
     <li
       style={{
@@ -58,7 +68,7 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
       {player.level && <LevelBadge level={player.level} style={place(-4, -7)} />}
       <strong
         className="truncate text-white"
-        style={place(nameLeft, 1, onAddFriend ? addFriendLeft - nameLeft - 2 : 144)}
+        style={place(nameLeft, 1, (onAddFriend ?? onTrait) ? iconLeft - nameLeft - 2 : 144)}
       >
         {player.name}
       </strong>
@@ -118,17 +128,12 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
           style={place(8, 26, 90, 24)}
           onClick={onLevel}
         >
-          {player.botLevel === 'nightmare' ? (
-            // The original has no picture of this one.
-            <span
-              className="rounded-sm bg-red-900 text-center text-xs leading-5 font-black text-amber-200"
-              style={place(4, 2, 82, 20)}
-            >
-              {t('nightmare')}
-            </span>
-          ) : (
-            <img src={getUiUrl(`difficulty-${player.botLevel}`)} alt="" style={place(4, 2)} />
-          )}
+          <span
+            className={`rounded-sm text-center text-xs leading-5 font-black text-amber-200 ${LEVEL_COLORS[player.botLevel]}`}
+            style={place(4, 2, 82, 20)}
+          >
+            {t(player.botLevel)}
+          </span>
         </button>
       )}
       {player.botLevel &&
@@ -154,8 +159,16 @@ const PlayerSlot: React.FC<TPlayerSlotProps> = ({
         <IconButton
           icon="add"
           label={t('Add {name} as a friend', { name: player.name })}
-          style={place(addFriendLeft, 2, 17, 17)}
+          style={place(iconLeft, 2, 17, 17)}
           onClick={onAddFriend}
+        />
+      )}
+      {onTrait && (
+        <IconButton
+          icon="mood"
+          label={t('Choose the character of {name}', { name: player.name })}
+          style={place(iconLeft, 2, 17, 17)}
+          onClick={onTrait}
         />
       )}
       {onKick && (

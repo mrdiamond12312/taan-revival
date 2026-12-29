@@ -15,7 +15,13 @@ export type TProfile = {
   gold: number;
   silver: number;
 };
-export type TCharacterCreation = { name: string; sex: TSex; outfit: number[] };
+export type TCharacterCreation = {
+  name: string;
+  sex: TSex;
+  outfit: number[];
+  /** Goes into the bag, not worn. */
+  spare: number[];
+};
 
 /** A name that nobody has yet gets an account. */
 export const login = (credentials: TCredentials) =>

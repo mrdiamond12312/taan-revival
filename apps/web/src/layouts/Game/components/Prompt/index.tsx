@@ -38,6 +38,7 @@ const Prompt: React.FC<TPromptProps> = ({
           type="button"
           className="glass-button min-w-20"
           disabled={isPending}
+          data-sound="draw"
           onClick={onRefuse}
         >
           {t('Refuse')}

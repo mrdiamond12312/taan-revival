@@ -21,11 +21,10 @@ export type TBagItem = {
   /** What it does. */
   lines: string[];
   label: string;
-  isWorn: boolean;
   expiresAt?: string | null | undefined;
   /** Of gems, which bingo takes and nobody wears. */
   count?: number;
-  toggle?: () => void;
+  putOn?: () => void;
 };
 
 export const useBag = () => {
@@ -48,47 +47,50 @@ export const useBag = () => {
 
   const worn = wardrobe?.worn ?? [];
   const jewelry = wardrobe?.jewelry ?? [];
+  // What is worn is only in its place on the character.
   const jewels: TBagItem[] = [
-    ...jewelry.map(({ id, itemId, abilities, isWorn, expiresAt }) => {
-      const { name, item } = getGoods(itemId);
-      const action = t(isWorn ? 'Take off {name}' : 'Put on {name}', { name });
-      const lines = describeJewelry(equipment, itemId, abilities);
+    ...jewelry
+      .filter(({ isWorn }) => !isWorn)
+      .map(({ id, itemId, abilities, expiresAt }) => {
+        const { name, item } = getGoods(itemId);
+        const action = t('Put on {name}', { name });
+        const lines = describeJewelry(equipment, itemId, abilities);
+        return {
+          key: `jewelry-${id}`,
+          itemId,
+          name,
+          item,
+          lines,
+          label: [action, ...lines].join('\n'),
+          expiresAt,
+          putOn: () => {
+            changeJewelry(id, true);
+          },
+        };
+      }),
+    ...(bingo?.gems ?? []).map(({ itemId, count }) => {
+      const { name, item, lines } = getGoods(itemId);
+      return { key: `gem-${itemId}`, itemId, name, item, lines, label: name, count };
+    }),
+  ];
+  const owned = wardrobe?.owned ?? [];
+  const items = owned
+    .filter((id) => !worn.includes(id))
+    .map((id): TBagItem => {
+      const { name, item, lines } = getGoods(id);
       return {
-        key: `jewelry-${id}`,
-        itemId,
+        key: `outfit-${id}`,
+        itemId: id,
         name,
         item,
         lines,
-        label: [action, ...lines].join('\n'),
-        isWorn,
-        expiresAt,
-        toggle: () => {
-          changeJewelry(id, !isWorn);
+        label: t('Put on {name}', { name }),
+        expiresAt: wardrobe?.expires[id],
+        putOn: () => {
+          changeClothes(id, true);
         },
       };
-    }),
-    ...(bingo?.gems ?? []).map(({ itemId, count }) => {
-      const { name, item, lines } = getGoods(itemId);
-      return { key: `gem-${itemId}`, itemId, name, item, lines, label: name, isWorn: false, count };
-    }),
-  ];
-  const items = (wardrobe?.owned ?? []).map((id): TBagItem => {
-    const { name, item, lines } = getGoods(id);
-    const isWorn = worn.includes(id);
-    return {
-      key: `outfit-${id}`,
-      itemId: id,
-      name,
-      item,
-      lines,
-      label: t(isWorn ? 'Take off {name}' : 'Put on {name}', { name }),
-      isWorn,
-      expiresAt: wardrobe?.expires[id],
-      toggle: () => {
-        changeClothes(id, !isWorn);
-      },
-    };
-  });
+    });
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const page = Math.min(wantedPage, pageCount - 1);
   const problem = wear.error ?? wearJewelry.error ?? error;
@@ -98,9 +100,10 @@ export const useBag = () => {
     ...getLevelProgress(profile?.exp ?? 0),
     items: items.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE),
     jewels,
-    isEmpty: wardrobe !== undefined && items.length === 0,
+    isEmpty: wardrobe !== undefined && owned.length === 0,
     worn,
     dyes: wardrobe?.dyes ?? {},
+    expires: wardrobe?.expires,
     jewelry,
     page,
     pageCount,

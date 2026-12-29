@@ -9,7 +9,7 @@ export const WHISPER_KEY = ['session', 'whisper'];
 const MAX_LINES = 200;
 
 /** `to` stays while `isOn` is false, to go on with later. */
-export type TWhisper = { isOn: boolean; to: string | undefined; startedAt: number };
+export type TWhisper = { isOn: boolean; to: string | undefined };
 
 /** Whispers and the guild reach a player anywhere. */
 export const isHeardIn = (line: TChatMessage, roomId: string | null): boolean =>

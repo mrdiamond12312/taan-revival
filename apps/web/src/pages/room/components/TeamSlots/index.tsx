@@ -33,6 +33,7 @@ type TTeamSlotsProps = {
   isDisabled: boolean;
   onChange: (change: TRoomUpdate) => void;
   onChooseWeapon: (botId: string) => void;
+  onChooseTrait: (botId: string) => void;
   onInfo: (playerId: string) => void;
 };
 
@@ -44,6 +45,7 @@ const TeamSlots: React.FC<TTeamSlotsProps> = ({
   isDisabled,
   onChange,
   onChooseWeapon,
+  onChooseTrait,
   onInfo,
 }) => {
   const friends = useFriends().data?.friends;
@@ -92,6 +94,13 @@ const TeamSlots: React.FC<TTeamSlotsProps> = ({
                   }
                 : undefined
             }
+            onTrait={
+              isHost && player.botLevel
+                ? () => {
+                    onChooseTrait(player.id);
+                  }
+                : undefined
+            }
             onInfo={
               player.botLevel
                 ? undefined
@@ -127,6 +136,7 @@ const TeamSlots: React.FC<TTeamSlotsProps> = ({
                 aria-label={t(isClosed ? 'Open this place' : 'Close this place')}
                 title={t(isClosed ? 'Open this place' : 'Close this place')}
                 disabled={isDisabled}
+                data-sound="draw"
                 className="cursor-pointer rounded hover:bg-white/15"
                 style={place(left, top, 206, 197)}
                 onClick={() => {

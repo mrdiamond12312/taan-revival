@@ -74,7 +74,7 @@ export type TRoomPlayer = {
   exp?: number;
   /** Only on bots, for which the server plays: how good it is. */
   botLevel?: TBotLevel;
-  /** Only on bots: what it is like, for as long as it is in the room. */
+  /** Only on bots: what it is like, which its name tells. */
   botTrait?: TBotTrait;
   /** Only on bots: whether its clothes add anything, and whether a ring makes its weapon better. */
   hasSet?: boolean;
@@ -163,6 +163,7 @@ export type TRoomUpdate = {
   setBot?: {
     id: string;
     level?: TBotLevel;
+    trait?: TBotTrait;
     weaponId?: string;
     hasSet?: boolean;
     hasRing?: boolean;

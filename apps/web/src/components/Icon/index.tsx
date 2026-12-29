@@ -7,6 +7,7 @@ const PATHS = {
   no: 'M6 6l12 12M18 6L6 18',
   up: 'M12 20V5M5.5 11.5L12 5l6.5 6.5',
   down: 'M12 4v15M5.5 12.5L12 19l6.5-6.5',
+  mood: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 16.5c2-2.5 6-2.5 8 0M7.5 8.5l2.5 1.5M16.5 8.5L14 10',
   crown: 'M4 18h16M4.5 14.5L3.5 6l5 4L12 4l3.5 6 5-4-1 8.5z',
 } as const;
 export type TIconName = keyof typeof PATHS;

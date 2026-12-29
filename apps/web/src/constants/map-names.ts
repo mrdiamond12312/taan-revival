@@ -1,4 +1,4 @@
-/** As written on the original's name plates, which are pictures: nothing in its tables has them. */
+/** As written on the original's name plates; those without one as in its table of maps, `data07.0m`. */
 const MAP_NAMES: Partial<Record<string, string>> = {
   allrandom: 'Ngẫu nhiên',
   booche: 'Cánh quạt',
@@ -8,12 +8,14 @@ const MAP_NAMES: Partial<Record<string, string>> = {
   concert: 'Hòa nhạc',
   grapes: 'Vòng tròn',
   hallowin: 'Halloween',
+  horrorbeach: 'Bù nhìn chiến',
   icasotrain: 'Xe lửa',
   icecastle: 'Lâu đài',
   jack: 'Cây đậu thần',
   jungle: 'Rừng rậm',
   kkokko: 'Công trường',
   maple: 'Giấc mơ nấm',
+  oing: 'Oink',
   opera: 'Nhà hát',
   piramid: 'Tàn tích cổ',
   rainbow_edit: 'Thung lũng',

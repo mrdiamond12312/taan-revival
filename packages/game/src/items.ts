@@ -5,6 +5,7 @@ import {
   type TCrater,
   type TMatchEvent,
   type TMatchState,
+  type TTerrain,
 } from './match';
 import { drawRandom } from './random';
 import { getAttackShare } from './statuses';
@@ -96,8 +97,8 @@ export const getItemName = (itemId: string): string =>
   itemId === SPECIAL_ITEM ? 'Special shot' : (ITEMS[itemId]?.name ?? itemId);
 
 /*
- * How many boxes there are and where they hang are estimates; how near a missile must come and what
- * fills the gauge of a team are the original's.
+ * How many boxes there are and where the first ones hang are estimates; that each shot leaves one on
+ * its way, how near a missile must come and what fills the gauge of a team are the original's.
  */
 const FIRST_BOXES = 3;
 const MAX_BOXES = 10;
@@ -189,7 +190,19 @@ const addBox = (state: TMatchState): void => {
 export const addFirstBoxes = (state: TMatchState): void => {
   for (let index = 0; index < FIRST_BOXES; index++) addBox(state);
 };
-export const addTurnBox = addBox;
+
+/** Leaves a box anywhere on the way of any missile of a shot, however steep, as the original does. */
+export const dropBox = (state: TMatchState, { width }: TTerrain, events: TMatchEvent[]): void => {
+  if (state.boxes.length >= MAX_BOXES) return;
+  // Nobody would see one above the map or past its sides.
+  const points = events
+    .flatMap((event) => (event.type === 'missile' ? event.path : []))
+    .filter(({ x, y }) => y >= 0 && x >= 0 && x < width);
+  const point = points[Math.floor(drawRandom(state) * points.length)];
+  if (!point) return;
+  const id = Math.max(0, ...state.boxes.map((box) => box.id)) + 1;
+  state.boxes.push({ id, x: Math.round(point.x), y: Math.round(point.y) });
+};
 
 const fillGauge = (state: TMatchState, { team }: TCharacter, amount: number): void => {
   if (hasItems(state.mode)) return;

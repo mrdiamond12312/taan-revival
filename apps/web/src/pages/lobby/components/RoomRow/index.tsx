@@ -41,6 +41,7 @@ const RoomRow: React.FC<TRoomRowProps> = ({
           status: t(isPlaying ? 'playing' : 'waiting'),
         })}
         aria-pressed={isSelected}
+        data-sound="list"
         className="relative block h-8 w-[616px] cursor-pointer bg-no-repeat text-left hover:brightness-105"
         style={{ backgroundImage: `url(${getUiUrl(isPlaying ? 'row-playing' : waitingArt)})` }}
         onClick={onSelect}

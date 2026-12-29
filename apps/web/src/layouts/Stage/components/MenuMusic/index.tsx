@@ -12,6 +12,7 @@ const TRACKS: Partial<Record<string, string>> = {
   [PATH.LOGIN]: MAIN_THEME,
   [PATH.LOBBY]: MAIN_THEME,
   [PATH.ROOM]: '016_waitroom.mp3',
+  [PATH.SHOP]: '017_shop.mp3',
 };
 
 /** The original's music outside a match. It goes on from page to page while it is the same. */

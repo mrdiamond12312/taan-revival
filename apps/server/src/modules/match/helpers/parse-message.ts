@@ -1,6 +1,7 @@
 import { WsException } from '@nestjs/websockets';
 import {
   BOT_LEVELS,
+  BOT_TRAITS,
   DIFFICULTIES,
   MAX_ITEM_SLOTS,
   MAX_CHAT_LENGTH,
@@ -87,7 +88,7 @@ const toSlot = (value: unknown, field: string): number =>
   toNumber(value, field, 0, ROOM_CAPACITY - 1);
 
 function toBotChange(body: Record<string, unknown>): TRoomUpdate['setBot'] {
-  const { id, level, weaponId, hasSet, hasRing } = body;
+  const { id, level, trait, weaponId, hasSet, hasRing } = body;
   if (hasSet !== undefined && typeof hasSet !== 'boolean') throw invalid('hasSet');
   if (hasRing !== undefined && typeof hasRing !== 'boolean') throw invalid('hasRing');
   return {
@@ -95,6 +96,7 @@ function toBotChange(body: Record<string, unknown>): TRoomUpdate['setBot'] {
     hasSet,
     hasRing,
     level: level === undefined ? undefined : toChoice(level, 'level', BOT_LEVELS),
+    trait: trait === undefined ? undefined : toChoice(trait, 'trait', BOT_TRAITS),
     weaponId: weaponId === undefined ? undefined : toChoice(weaponId, 'weaponId', WEAPON_CHOICES),
   };
 }

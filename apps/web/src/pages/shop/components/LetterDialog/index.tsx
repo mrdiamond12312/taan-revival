@@ -40,7 +40,6 @@ const LetterDialog: React.FC<TLetterDialogProps> = ({
           {label}
         </strong>
         <input
-          autoFocus
           required
           aria-label={t('To whom')}
           list="shop-friends"

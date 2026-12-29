@@ -65,14 +65,16 @@ const RoomOptions: React.FC<TRoomOptionsProps> = ({ room, onSelect, onClose }) =
         </p>
       )}
       <ul
-        className="grid auto-rows-[53px] grid-cols-[repeat(4,134px)] overflow-y-auto"
-        style={place(55, 313, 556, 262)}
+        className="game-scroll grid snap-y snap-mandatory auto-rows-[48px] grid-cols-[repeat(4,134px)] gap-y-[5px]"
+        // Five whole rows, which stop on the plates of the picture.
+        style={place(55, 313, 551, 260)}
       >
         {choices?.map((id) => (
-          <li key={id}>
+          <li key={id} className="snap-start">
             <button
               type="button"
               aria-pressed={id === chosenId}
+              data-sound="list"
               className="relative h-12 w-[130px] cursor-pointer overflow-hidden rounded text-amber-100 hover:brightness-110"
               onClick={() => {
                 setChosenId(id);

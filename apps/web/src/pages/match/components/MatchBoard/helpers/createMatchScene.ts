@@ -6,6 +6,7 @@ import {
   SPECIAL_ITEM,
   type TItemBox,
   type TMapScene,
+  type TCharacter,
   type TMatchEvent,
   type TMatchState,
   type TDyes,
@@ -104,10 +105,16 @@ type TMatchSceneOptions = {
   onSettle: (update: TMatchUpdate) => void;
   /** The moment someone is hit, before the state that says so. */
   onHealth: (id: string, health: number) => void;
-  /** Each frame, with how much playback is left. Returns the aim to show, if any. */
-  onFrame: (elapsed: number, playbackLeft: number) => TAim | undefined;
-  /** Each frame, with the top left corner of what the screen shows. */
-  onCamera: (corner: TPoint) => void;
+  /**
+   * Each frame, with how much playback is left and how the own character lies. Returns the aim to
+   * show, if any.
+   */
+  onFrame: (elapsed: number, playbackLeft: number, slope?: number) => TAim | undefined;
+  /**
+   * Each frame, with the top left corner of what the screen shows, where missiles fly, and a number
+   * that changes with the ground.
+   */
+  onCamera: (corner: TPoint, missiles: TPoint[], groundVersion: number) => void;
 };
 
 /** Milliseconds: a boomerang has turned, and what it says when it then hits. */
@@ -791,7 +798,12 @@ export const createMatchScene = async ({
     if (!isCalm.matches && (shake.x !== 0 || shake.y !== 0)) {
       view.moveCamera({ x: placed.x + shake.x, y: placed.y + shake.y }, app.screen, zoom);
     }
-    onCamera(placed);
+    const flying = [...missiles.values()].filter(({ root }) => root.visible);
+    onCamera(
+      placed,
+      flying.map(({ root }) => ({ x: root.x, y: root.y })),
+      ground?.getVersion() ?? 0,
+    );
   };
 
   app.ticker.add(({ elapsedMS: realTime }) => {
@@ -799,7 +811,9 @@ export const createMatchScene = async ({
     const elapsedMS = director.slowDown(realTime);
     playback.advance(elapsedMS);
     director.follow(elapsedMS);
-    showAim(onFrame(realTime, Math.max(0, playback.getRemaining())));
+    // Rounded as the game's slopes are: Pixi keeps it in radians.
+    const slope = Math.round(actors.get(playerId)?.getSlope() ?? 0);
+    showAim(onFrame(realTime, Math.max(0, playback.getRemaining()), slope));
     hurry();
     sounds.loop('move', performance.now() < walkEndsAt);
     view.update(elapsedMS);
@@ -823,6 +837,11 @@ export const createMatchScene = async ({
   return {
     root: view.root,
     getTerrain: () => ground?.getTerrain(),
+    drawMinimap: (canvas: HTMLCanvasElement) => ground?.drawSmall(canvas),
+    /** Turns the own character around on this screen only. */
+    setFacing: (facing: TCharacter['facing']) => {
+      actors.get(playerId)?.setFacing(facing);
+    },
     /** Plays the events back, after whatever is still playing, then shows the state. */
     play: (update: TMatchUpdate) => {
       // Nothing has been settled yet, but the intro has to show them.

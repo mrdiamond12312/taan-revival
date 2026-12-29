@@ -5,6 +5,7 @@ import {
   catchBox,
   CATCH_RADIUS,
   chargeForShot,
+  dropBox,
   rewardHit,
   SPECIAL_DELAY,
   type TShot,
@@ -785,6 +786,7 @@ export const shoot = (
     if (character.abilities && isHit) character.timesHit = (character.timesHit ?? 0) + 1;
   }
   endFalls(state.characters, falls, events);
+  dropBox(state, terrain, events);
   chargeForShot(shooter, shooter.score.damage - damageBefore);
   shooter.score.shots++;
   if (shooter.score.damage > damageBefore) shooter.score.hits++;

@@ -13,6 +13,7 @@ import { RouterProvider } from 'react-router';
 import { fitUi } from '@/helpers/fit-ui';
 import { notify } from '@/helpers/notify';
 import { language } from '@/helpers/translate';
+import { watchClicks } from '@/helpers/ui-sounds';
 import { CHAT_KEY } from '@/services/chat/lines';
 import { LOBBY_PLAYERS_KEY } from '@/services/rooms/api-path';
 import { SESSION_KEY, SESSION_OPTIONS } from '@/services/session/services';
@@ -41,6 +42,7 @@ const root = document.getElementById('root');
 if (!root) throw new Error('index.html has no #root element');
 
 fitUi();
+watchClicks();
 document.documentElement.lang = language;
 
 /** The original's parchment, ink and leather, for what antd draws. */

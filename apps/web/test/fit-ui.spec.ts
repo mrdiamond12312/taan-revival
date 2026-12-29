@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 
-import { fitMatch } from '@/helpers/fit-ui';
+import { fitMatch, placeControls } from '@/helpers/fit-ui';
 
 const fit = (width: number, height: number, isTouch: boolean, maxScale = 1) =>
   fitMatch({ width, height, rulerHeight: 32, isTouch, maxScale });
@@ -21,4 +21,14 @@ it('draws it larger on a phone held sideways, and shows less of its height', () 
 
 it('shows all of it on a phone held upright', () => {
   expect(fit(512, 900, true)).toEqual({ scale: 0.5, height: 768 });
+});
+
+it('puts the controls under the match only where there is room for them', () => {
+  const place = (width: number, height: number) =>
+    placeControls(fit(width, height, true), height, 32);
+  // Upright: in the middle of the space below, which begins under the ruler.
+  expect(place(390, 844)).toBeCloseTo(50.6, 1);
+  // Sideways, and on a nearly square screen: right above the panel, over the map.
+  expect(place(844, 390)).toBeCloseTo(103.6, 1);
+  expect(place(768, 700)).toBeCloseTo(152);
 });

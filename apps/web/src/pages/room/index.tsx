@@ -12,6 +12,7 @@ import { MODE_LABELS } from '@/constants/modes';
 import { getUiUrl } from '@/constants/ui-art';
 import { place } from '@/helpers/place';
 import { t } from '@/helpers/translate';
+import BotTraitDialog from '@/pages/room/components/BotTraitDialog';
 import CaptainChoice from '@/pages/room/components/CaptainChoice';
 import InviteDialog from '@/pages/room/components/InviteDialog';
 import MissionPoster from '@/pages/room/components/MissionPoster';
@@ -25,6 +26,7 @@ const Room: React.FC = () => {
     room,
     me,
     armed,
+    shaped,
     isUpdating,
     changeTeam,
     setReady,
@@ -60,6 +62,9 @@ const Room: React.FC = () => {
           onChange={change}
           onChooseWeapon={(botId) => {
             setDialog({ weaponOf: botId });
+          }}
+          onChooseTrait={(traitOf) => {
+            setDialog({ traitOf });
           }}
           onInfo={(infoOf) => {
             setDialog({ infoOf });
@@ -140,6 +145,7 @@ const Room: React.FC = () => {
       <GameButton
         art="change-team"
         label={t('Change team')}
+        data-sound="team"
         disabled={isUpdating || isMission || !getFreeSlots(room, me.team === 1 ? 2 : 1).length}
         style={place(828, 622)}
         onClick={changeTeam}
@@ -189,6 +195,16 @@ const Room: React.FC = () => {
       )}
       {typeof dialog === 'object' && 'infoOf' in dialog && (
         <PlayerInfo playerId={dialog.infoOf} onClose={closeDialog} />
+      )}
+      {shaped && isHost && (
+        <BotTraitDialog
+          name={shaped.name}
+          trait={shaped.botTrait}
+          onSelect={(trait) => {
+            change({ setBot: { id: shaped.id, trait } });
+          }}
+          onClose={closeDialog}
+        />
       )}
       {armed && (armed.id === me.id || isHost) && (
         <WeaponDialog

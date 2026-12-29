@@ -11,7 +11,7 @@ import { describeJewelry } from '@/helpers/describe-ability';
 import { place } from '@/helpers/place';
 import { t } from '@/helpers/translate';
 import { useEquipment, useOutfits } from '@/services/art/services';
-import type { TOwnedJewelry } from '@/services/wardrobe/api-services';
+import type { TOwnedJewelry, TWardrobe } from '@/services/wardrobe/api-services';
 
 /** The places in the original's pictures, from the first one. */
 const SLOTS: { type: number; left: number; top: number }[] = [
@@ -53,7 +53,9 @@ type TWornItemsProps = {
   dyes: TDyes;
   sex: TSex | null;
   /** All of the player's: what is not worn is left out. */
-  jewelry: readonly Omit<TOwnedJewelry, 'expiresAt'>[];
+  jewelry: readonly (Omit<TOwnedJewelry, 'expiresAt'> & Partial<TOwnedJewelry>)[];
+  /** When clothes run out, by id. Only known of the player's own. */
+  expires?: TWardrobe['expires'] | undefined;
   /** Where the first slot is. */
   x: number;
   y: number;
@@ -74,6 +76,7 @@ const WornItems: React.FC<TWornItemsProps> = ({
   dyes,
   sex,
   jewelry,
+  expires,
   x,
   y,
   onTakeOff,
@@ -97,6 +100,7 @@ const WornItems: React.FC<TWornItemsProps> = ({
     .map((item) => ({
       ...item,
       lines: [] as string[],
+      expiresAt: expires?.[item.id],
       takeOff:
         onTakeOff &&
         (() => {
@@ -105,12 +109,13 @@ const WornItems: React.FC<TWornItemsProps> = ({
     }));
   const pieces = jewelry
     .filter(({ isWorn }) => isWorn)
-    .flatMap(({ id, itemId, abilities }) => {
+    .flatMap(({ id, itemId, abilities, expiresAt }) => {
       const item = equipment?.jewelry.find((o) => o.id === itemId);
       if (!item) return [];
       return {
         ...item,
         lines: describeJewelry(equipment, itemId, abilities),
+        expiresAt,
         takeOff:
           onTakeOffJewelry &&
           (() => {
@@ -160,11 +165,19 @@ const WornItems: React.FC<TWornItemsProps> = ({
           ...item.lines,
         ].join('\n');
         return (
-          <ItemTip key={type} item={item} lines={item.lines} worn={outfit} dyes={dyes[item.id]}>
+          <ItemTip
+            key={type}
+            item={item}
+            lines={item.lines}
+            worn={outfit}
+            dyes={dyes[item.id]}
+            expiresAt={item.expiresAt}
+          >
             <span style={place(x + left, y + top, 45, 45)}>
               <button
                 type="button"
                 aria-label={label}
+                data-sound={isTried ? undefined : 'draw'}
                 disabled={!act}
                 className="size-full border border-[#918873] bg-[#e4dfc9] disabled:pointer-events-none enabled:cursor-pointer enabled:hover:brightness-110"
                 onClick={act}

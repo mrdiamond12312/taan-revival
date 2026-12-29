@@ -73,7 +73,9 @@ describe('createControls', () => {
     expect(charges).toEqual([true]);
     controls.release('fire');
     expect(charges).toEqual([true]);
-    controls.sync(createState('me'), []);
+    const next = { ...createState('me'), turn: 2 };
+    controls.sync(next, []);
+    controls.settle(next);
     controls.press('fire');
     controls.update(100, 0);
     controls.cancel();
@@ -287,6 +289,59 @@ describe('createControls', () => {
     controls.pass();
     expect(sent).toEqual([]);
     expect(controls.getAim()).toBeUndefined();
+  });
+
+  it('aims and turns around in the turn of someone else, without telling anyone', () => {
+    controls.sync(createState('other'), []);
+    controls.press('left');
+    controls.press('up');
+    controls.update(200, 0);
+    // Someone else walks: the keys stay down.
+    controls.sync(createState('other'), [{ ...walk, id: 'other' }]);
+    controls.update(9000, 0);
+    controls.press('fire');
+    controls.update(500, 0);
+    controls.release('fire');
+    expect(controls.getFacing()).toBe(-1);
+    expect(sent).toEqual([]);
+
+    const mine = { ...createState('me'), turn: 2 };
+    controls.sync(mine, []);
+    controls.settle(mine);
+    controls.update(500, 0);
+    expect(sent).toEqual([]);
+    expect(controls.getAim()).toMatchObject({ facing: -1, angle: 125 });
+    controls.press('fire');
+    controls.update(1000, 0);
+    controls.release('fire');
+    expect(sent).toMatchObject([{ type: 'shoot', facing: -1, angle: 125 }]);
+  });
+
+  it('cannot aim while its own shot is shown, but leans with the ground', () => {
+    let angle: number | undefined;
+    controls.watch((aim) => {
+      ({ angle } = aim);
+    });
+    controls.press('fire');
+    controls.update(500, 0, 0);
+    controls.release('fire');
+    const next = { ...createState('other', { slope: 20 }), turn: 2 };
+    controls.sync(next, []);
+    controls.press('left');
+    controls.press('up');
+    controls.update(100, 900, 10);
+    expect([controls.getFacing(), angle]).toEqual([1, 55]);
+    controls.update(100, 500, 20);
+    expect(angle).toBe(65);
+    controls.settle(next);
+    controls.press('left');
+    expect(controls.getFacing()).toBe(-1);
+  });
+
+  it('cannot aim once it is dead', () => {
+    controls.sync(createState('other', { health: 0 }), []);
+    controls.press('left');
+    expect(controls.getFacing()).toBeUndefined();
   });
 
   it('can act again after the server refused', () => {

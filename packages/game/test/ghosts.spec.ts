@@ -144,6 +144,33 @@ it('of a bot goes for the nearest box and helps its team', () => {
   ]);
   expect(chooseGhostActions({ ...before, characters, activeId: 'p1' }, 'p2')).toHaveLength(1);
   expect(chooseGhostActions(before, 'p0')).toEqual([]);
+  // Not when its teammate can kill without.
+  const dying = characters.map((c) => (c.id === 'p1' ? { ...c, health: 20 } : c));
+  expect(chooseGhostActions({ ...before, characters: dying }, 'p2')).toEqual([
+    { type: 'haunt', x: 700, y: 300 },
+  ]);
+});
+
+it('of a bot waits on the way of the next shot, where no other ghost goes', () => {
+  const state = startWithGhost();
+  const p2 = ghostOf(state);
+  if (!p2) throw new Error('No ghost');
+  const characters = [...state.characters, { ...p2, id: 'p3' }];
+  const path = [600, 700, 800, 900, 1000].map((x) => ({ x, y: 150 }));
+  let current: TMatchState = { ...state, characters };
+  const targets = ['p2', 'p3'].map((id) => {
+    const [action] = chooseGhostActions(current, id, path);
+    if (action?.type !== 'haunt') throw new Error('It stays');
+    current = expectOk(applyGhostAction(current, terrain, id, action)).state;
+    return action.x;
+  });
+  expect(path.map(({ x }) => x)).toEqual(expect.arrayContaining(targets));
+  expect(new Set(targets).size).toBe(2);
+  // A box that is there already is better than one that may come.
+  const boxes = [{ id: 1, x: 900, y: 400 }];
+  expect(chooseGhostActions({ ...state, characters, boxes }, 'p2', path)).toEqual([
+    { type: 'haunt', x: 900, y: 400 },
+  ]);
 });
 
 describe('a captain', () => {

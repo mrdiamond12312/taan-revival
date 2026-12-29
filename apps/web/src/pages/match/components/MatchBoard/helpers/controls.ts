@@ -67,18 +67,28 @@ type TControlsOptions = {
   onCharge: (isCharging: boolean) => void;
 };
 
-/** Turns held keys and buttons into aim and actions, while it is this player's turn. */
+/**
+ * Turns held keys and buttons into aim and actions. While it is someone else's turn they already aim
+ * and turn the character around, which nobody else sees before it walks or shoots.
+ */
 export const createControls = ({ playerId, act, onCharge }: TControlsOptions) => {
   /** With how long each has been down. */
   const held = new Map<TControl, number>();
   const watchers = new Set<(aim: TAim) => void>();
+  /** Only in one's own turn. */
   let character: TCharacter | undefined;
+  /** Alive in a match that goes on. */
+  let canAim = false;
+  /** The turn of one's own shot, until the screen has shown all of it: nothing can be aimed. */
+  let firedTurn: number | undefined;
   /** Above the ground the character lies on, so that the weapon turns with the body. */
   let elevation = START_ELEVATION;
   let slope = 0;
   let weapon = WEAPONS[0];
   let abilities: TCharacter['abilities'];
   let facing: TCharacter['facing'] = 1;
+  /** What the server said last. */
+  let knownFacing: TCharacter['facing'] | undefined;
   /** How long the shot has been charged. */
   let charged: number | undefined;
   let isGhost = false;
@@ -135,18 +145,29 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
       held.delete('right');
     }
     isWaiting = false;
+    const wasMine = character !== undefined;
     character = isMine ? active : undefined;
     if (character) ({ slope } = character);
-    // Within a turn the keys know it before the server does.
-    if (character && !isSameTurn) ({ facing } = character);
     const own = state.characters.find(({ id }) => id === playerId);
+    canAim = own !== undefined && own.health > 0 && !state.winner;
+    // Within a turn the keys know it before the server does, and between turns only they know it.
+    if (own && !isSameTurn && own.facing !== knownFacing) ({ facing } = own);
+    knownFacing = own?.facing;
     isGhost = Boolean(own?.ghost);
     canGive = canGiveItems(own, active);
     weapon = WEAPONS.find(({ id }) => id === own?.weaponId) ?? weapon;
     abilities = own?.abilities;
     clampElevation();
-    if (isSameTurn) announce();
-    else cancel();
+    if (wasMine && !isMine) {
+      cancel();
+      return;
+    }
+    if (isMine && !wasMine) {
+      // Held to look that way, not to walk.
+      held.delete('left');
+      held.delete('right');
+    }
+    announce();
   };
 
   return {
@@ -161,6 +182,7 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
     },
     /** The screen shows this state now. */
     settle: (state: TMatchState) => {
+      if (state.turn !== firedTurn) firedTurn = undefined;
       const [next] = unsettled;
       if (next?.state !== state) return;
       unsettled.shift();
@@ -169,17 +191,22 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
     /** The server refused the last action. */
     fail: () => {
       isWaiting = false;
+      firedTurn = undefined;
       cancel();
     },
     press: (control: TControl) => {
-      if (!character || held.has(control)) return;
+      if (!canAim || firedTurn !== undefined || held.has(control)) return;
+      if (control === 'fire' && !character) return;
       // While a shot is charged only its angle can still be changed.
       if (held.has('fire') && control !== 'up' && control !== 'down') return;
       held.set(control, 0);
       if (control === 'left' || control === 'right') {
-        tapped = control === 'left' ? -1 : 1;
-        isTurning = tapped !== facing;
-        facing = tapped;
+        const direction = control === 'left' ? -1 : 1;
+        if (character) {
+          tapped = direction;
+          isTurning = direction !== facing;
+        }
+        facing = direction;
       }
       if (control === 'up') elevation += TAP_ANGLE;
       if (control === 'down') elevation -= TAP_ANGLE;
@@ -191,6 +218,9 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
       if (control !== 'fire' || charged === undefined) return;
       send({ type: 'shoot', facing, angle: getAngle(), power: getPower(charged) });
       charged = undefined;
+      firedTurn = turn;
+      held.clear();
+      tapped = undefined;
       announce();
     },
     /** Lets go of everything without shooting. */
@@ -212,15 +242,26 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
     useSpecial: () => {
       if (character?.charge === MAX_CHARGE) act({ type: 'special' });
     },
-    /** `playbackLeft` is how long until the screen shows the newest state. */
-    update: (elapsed: number, playbackLeft: number) => {
-      if (!character || (held.size === 0 && !tapped)) return;
+    /**
+     * `playbackLeft` is how long until the screen shows the newest state, and `shownSlope` how the
+     * character lies on it: between one's own turns the aim follows that, hole by hole.
+     */
+    update: (elapsed: number, playbackLeft: number, shownSlope = slope) => {
+      if ((!character || firedTurn !== undefined) && shownSlope !== slope) {
+        slope = shownSlope;
+        announce();
+      }
+      if (held.size === 0 && !tapped) return;
       for (const [control, time] of held) held.set(control, time + elapsed);
       // The tap was the first degree.
       const isRaising = (control: TControl) => (held.get(control) ?? 0) * AIM_SPEED > 1000;
       const raised = Number(isRaising('up')) - Number(isRaising('down'));
       elevation += (raised * AIM_SPEED * elapsed) / 1000;
       clampElevation();
+      if (!character) {
+        announce();
+        return;
+      }
 
       if (held.has('fire') && !isWaiting && playbackLeft <= 0) {
         if (charged === undefined) onCharge(true);
@@ -249,6 +290,8 @@ export const createControls = ({ playerId, act, onCharge }: TControlsOptions) =>
     },
     /** Undefined when it is someone else's turn. */
     getAim: () => character && getAim(),
+    /** Which way the player sees the own character look. Undefined when it cannot aim any more. */
+    getFacing: () => (canAim ? facing : undefined),
     /** Calls back now and whenever the aim changes. Returns how to stop. */
     watch: (watcher: (aim: TAim) => void) => {
       watchers.add(watcher);

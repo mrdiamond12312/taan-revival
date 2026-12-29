@@ -29,6 +29,7 @@ const ShopItem: React.FC<TShopItemProps> = ({ item, worn, isOwned, isSelected, o
       <button
         type="button"
         aria-pressed={isSelected}
+        data-sound="list"
         className="relative block h-[105px] w-[251px] cursor-pointer text-left hover:brightness-105"
         style={{
           backgroundImage: `url(${getUiUrl(isSelected ? 'shop-item-selected' : 'shop-item')})`,

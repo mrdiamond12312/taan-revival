@@ -54,6 +54,8 @@ const ResultCards: React.FC<TResultCardsProps> = ({ cards, endsAt, playerId }) =
           <GameButton
             key={index}
             art="result-card"
+            // Heard when it is turned.
+            data-sound="none"
             label={t('Turn over card {number}', { number: index + 1 })}
             disabled={isDone || isPending}
             style={style}

@@ -35,7 +35,6 @@ const Auth: React.FC = () => {
                 {...field}
                 sign="ID"
                 label={t('Login ID')}
-                autoFocus
                 aria-invalid={fieldState.invalid}
                 aria-describedby="authProblem"
                 autoComplete="username"

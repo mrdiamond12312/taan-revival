@@ -27,7 +27,6 @@ const ExchangeDialog: React.FC<TExchangeDialogProps> = ({ gold, onClose }) => {
         <label className="flex items-center justify-between">
           {t('Silver to get')}
           <input
-            autoFocus
             type="number"
             min={1}
             max={most}

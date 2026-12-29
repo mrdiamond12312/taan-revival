@@ -16,11 +16,19 @@ export class CreateCharacterDto {
   @IsIn([1, 2])
   sex!: TSex;
 
-  /** Of the shop, by id, and one of each type at most. */
+  /** Of the shop, by id, and one of each type at most, together with `spare`. */
   @ApiProperty({ type: [Number], example: [783] })
   @IsArray()
   @ArrayMaxSize(20)
   @ArrayUnique()
   @IsInt({ each: true })
   outfit!: number[];
+
+  /** Goes into the bag, not worn. */
+  @ApiProperty({ type: [Number], required: false, example: [] })
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ArrayUnique()
+  @IsInt({ each: true })
+  spare: number[] = [];
 }

@@ -114,7 +114,6 @@ const Character: React.FC<TCharacterProps> = ({ profile }) => {
         ))}
 
         <input
-          autoFocus
           aria-label={t('Character name')}
           aria-invalid={character.isNameWrong}
           aria-describedby="characterProblem"

@@ -548,6 +548,15 @@ it('plays for bots, and sends away whom the host does not want', async () => {
   expect(bare.players[1]).toMatchObject({ botLevel: 'hard', abilities: [] });
   const wrong = { id: players[1]?.id, hasRing: 'yes' };
   expect(await send(host, 'room:update', { setBot: wrong })).toMatchObject({ ok: false });
+  const shape = (index: number, trait: string) =>
+    send<TRoom>(host, 'room:update', { setBot: { id: players[index]?.id, trait } });
+  await shape(1, 'pissed');
+  const shaped = await shape(2, 'pissed');
+  if (!shaped.ok) throw new Error(shaped.reason);
+  expect(shaped.data.players[1]).toMatchObject({ botTrait: 'pissed', botLevel: 'hard' });
+  // Each has a name of its own.
+  expect(new Set(shaped.data.players.map(({ name }) => name)).size).toBe(5);
+  expect(await shape(1, 'spoon')).toMatchObject({ ok: false });
   const arm = (id: unknown, weaponId: string) =>
     send<TRoom>(host, 'room:update', { setBot: { id, weaponId } });
   const armed = await arm(players[1]?.id, 'boomerang');

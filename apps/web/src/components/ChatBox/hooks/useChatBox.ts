@@ -1,4 +1,4 @@
-import { type SyntheticEvent, useEffect, useRef, useState } from 'react';
+import { type SyntheticEvent, useRef, useState } from 'react';
 
 import { t } from '@/helpers/translate';
 import { useProfile } from '@/services/auth/services';
@@ -23,12 +23,6 @@ export const useChatBox = () => {
     /** Only in a whisper. */
     partner: line.to === undefined ? undefined : getPartner(line, myName),
   }));
-
-  // Whoever chose someone to whisper to wants to write.
-  const startedAt = isWhispering ? whisper?.startedAt : undefined;
-  useEffect(() => {
-    if (startedAt) inputRef.current?.focus();
-  }, [startedAt]);
 
   return {
     lines,

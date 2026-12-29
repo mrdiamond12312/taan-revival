@@ -10,13 +10,13 @@ type TMapPictureProps = {
   style?: React.CSSProperties;
 };
 
-/** The original's picture or name plate of a map or a mission. A few maps have none: then its id shows. */
+/** The original's picture or name plate of a map or a mission. A few maps have none: then its name shows. */
 const MapPicture: React.FC<TMapPictureProps> = ({ mapId, kind, style }) => {
   const [missingId, setMissingId] = useState<string>();
   if (missingId === mapId) {
     return (
       <span className="grid size-full place-items-center truncate" style={style}>
-        {mapId}
+        {getMapName(mapId)}
       </span>
     );
   }

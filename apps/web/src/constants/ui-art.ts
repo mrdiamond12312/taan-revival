@@ -66,6 +66,8 @@ export const BUTTONS = {
   'option-more': [10, 11],
   'option-check': [20, 18],
   skip: [83, 22],
+  'minimap-larger': [8, 8],
+  'minimap-smaller': [8, 8],
   'give-up': [32, 32],
   quest: [32, 32],
   'shop-fashion': [67, 36],

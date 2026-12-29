@@ -25,7 +25,9 @@ const HoldButton: React.FC<THoldButtonProps> = ({
       aria-label={label}
       title={label}
       disabled={isDisabled}
-      className={`cursor-pointer touch-none rounded-lg bg-black/50 text-2xl text-white select-none active:bg-black/70 disabled:cursor-default disabled:opacity-40 ${className}`}
+      // Charging and shooting have their own.
+      data-sound="none"
+      className={`cursor-pointer touch-none dial select-none active:brightness-75 disabled:cursor-default disabled:opacity-40 ${className}`}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         onPress();

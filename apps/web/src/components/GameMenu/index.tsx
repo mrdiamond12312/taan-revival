@@ -49,6 +49,7 @@ const GameMenu: React.FC<TGameMenuProps> = ({
         <GameButton
           art="menu-shop"
           label={t('Shop')}
+          data-sound="open"
           style={place(52, TOP)}
           onClick={() => void navigate(PATH.SHOP)}
         />
@@ -102,6 +103,7 @@ const GameMenu: React.FC<TGameMenuProps> = ({
       <GameButton
         art={exitArt}
         label={exitLabel}
+        data-sound={isInShop ? 'close' : undefined}
         disabled={isExiting}
         style={place(941, TOP)}
         onClick={onExit}

@@ -19,7 +19,17 @@ export const BOT_LEVELS = [...DIFFICULTIES, 'nightmare'] as const;
 export type TBotLevel = (typeof BOT_LEVELS)[number];
 
 /** What a bot is like, whatever it holds. */
-export const BOT_TRAITS = ['brute', 'hunter', 'avenger', 'collector', 'careful', 'joker'] as const;
+export const BOT_TRAITS = [
+  'brute',
+  'hunter',
+  'avenger',
+  'collector',
+  'careful',
+  'joker',
+  'pissed',
+  'direct',
+  'cocky',
+] as const;
 export type TBotTrait = (typeof BOT_TRAITS)[number];
 
 /**
@@ -120,6 +130,12 @@ export const getTraitTaste = (
       return bot.hurtBy.includes(enemy.id) ? 1.6 : 1;
     case 'joker':
       return 0.7 + getMood(state, bot, enemy.id) * 0.8;
+    case 'pissed':
+      // Against the wind a shot comes down steeply, and digs where they stand.
+      return (enemy.x - bot.x) * state.wind < 0 ? 1 + (Math.abs(state.wind) / MAX_WIND) * 0.4 : 1;
+    case 'cocky':
+      return 1 + (1 - getWeakness(enemy)) * 0.8;
+    case 'direct':
     case 'collector':
     case 'careful':
     case undefined:

@@ -48,6 +48,7 @@ const Shop: React.FC = () => {
             art={other.art}
             label={other.label}
             aria-pressed={other.art === tab.art}
+            data-sound="select"
             style={place(ITEMS.left + 126 + index * 68, ITEMS.top - 34)}
             onClick={() => {
               shop.chooseTab(other);
@@ -80,6 +81,7 @@ const Shop: React.FC = () => {
             art={art}
             label={label}
             aria-pressed={index === shop.subTabIndex}
+            data-sound="select"
             style={place(SUB_TABS_RIGHT - (tab.subTabs.length - index) * SUB_TAB_WIDTH, 8)}
             onClick={() => {
               shop.chooseSubTab(index);
@@ -174,6 +176,7 @@ const Shop: React.FC = () => {
         <GameButton
           art="shop-reset"
           label={t('Back to what you wear')}
+          data-sound="draw"
           disabled={shop.lines.length === 0}
           style={place(292, 268)}
           onClick={shop.clear}

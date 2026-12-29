@@ -15,6 +15,7 @@ import {
 } from '@/pages/match/components/MatchBoard/helpers/createMatchScene';
 import { createPrediction } from '@/pages/match/components/MatchBoard/helpers/createPrediction';
 import { createSounds } from '@/pages/match/components/MatchBoard/helpers/createSounds';
+import { drawDots } from '@/pages/match/components/MatchBoard/helpers/draw-dots';
 import { joinProgress } from '@/pages/match/components/MatchBoard/helpers/watch-loading';
 import { sendCharge, sendLoaded, sendProgress } from '@/services/match/api-services';
 import { useMatchAction } from '@/services/match/services';
@@ -69,7 +70,9 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
   const missionId = update.state.mission?.missionId;
   /** How much of what the match needs is there, of 1. */
   const [loadedShare, setLoadedShare] = useState(0);
-  const viewRef = useRef<SVGRectElement>(null);
+  const viewRef = useRef<HTMLDivElement>(null);
+  const groundRef = useRef<HTMLCanvasElement>(null);
+  const missilesRef = useRef<SVGPathElement>(null);
   const pressedRef = useRef({ x: 0, y: 0 });
   /** The finger or mouse that looks around, and where it was last: others may hold buttons. */
   const dragRef = useRef<{ id: number; x: number; y: number }>(undefined);
@@ -128,19 +131,30 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
             return { ...before, state: { ...before.state, characters } };
           });
         },
-        onFrame: (elapsed, playbackLeft) => {
-          controls.update(elapsed, playbackLeft);
+        onFrame: (elapsed, playbackLeft, slope) => {
+          controls.update(elapsed, playbackLeft, slope);
+          const facing = controls.getFacing();
+          if (facing) scene.setFacing(facing);
           const { x, y, scale } = edgeRef.current;
           const distance = elapsed * EDGE_SPEED * getSettings().scrollSpeed * scale;
           if (distance > 0 && (x !== 0 || y !== 0)) scene.lookAround(x * distance, y * distance);
           return controls.getAim();
         },
         // Straight to the page: it moves every frame.
-        onCamera: ({ x, y }) => {
-          viewRef.current?.setAttribute('x', String(x));
-          viewRef.current?.setAttribute('y', String(y));
+        onCamera: ({ x, y }, missiles, groundVersion) => {
+          const viewStyle = viewRef.current?.style;
+          viewStyle?.setProperty('--x', String(x));
+          viewStyle?.setProperty('--y', String(y));
           // Less than the original's on a phone.
-          viewRef.current?.setAttribute('height', String(app.screen.height));
+          viewStyle?.setProperty('--height', String(app.screen.height));
+          missilesRef.current?.setAttribute('d', drawDots(missiles));
+          const canvas = groundRef.current;
+          // Another size empties it.
+          const drawn = `${groundVersion} ${canvas?.width}`;
+          if (canvas && canvas.dataset.drawn !== drawn) {
+            scene.drawMinimap(canvas);
+            canvas.dataset.drawn = drawn;
+          }
         },
       });
       const prediction = createPrediction(playerId, scene.getTerrain);
@@ -216,6 +230,7 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
   const active = characters.find(({ id }) => id === shown?.state.activeId);
   const me = characters.find(({ id }) => id === playerId);
   const isMyTurn = active?.id === playerId && !shown?.state.winner;
+  const canAim = me !== undefined && me.health > 0 && !shown?.state.winner;
   const isGhost = Boolean(me?.ghost) && !shown?.state.winner;
   // Only for ghosts: whoever plays again, or sees the end, is shown what happens.
   useEffect(() => {
@@ -299,6 +314,7 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
     me,
     active,
     isMyTurn,
+    canAim,
     isGhost,
     isCameraFree,
     toggleCamera: () => {
@@ -310,7 +326,7 @@ export const useMatchBoard = ({ map, playerId, players, update }: TMatchBoardPro
     canUseSpecial,
     applySpecial,
     isResultShown,
-    viewRef,
+    minimapRefs: { viewRef, groundRef, missilesRef },
     isLoading: !shown && (!stage || isLoading),
     loadedShare: stage ? 1 : loadedShare,
     loading,

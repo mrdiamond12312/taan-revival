@@ -20,6 +20,7 @@ const GameButton: React.FC<TGameButtonProps> = ({
       type={type}
       aria-label={label}
       title={label}
+      data-sound={art === 'no' ? 'draw' : undefined}
       className={`game-button ${className}`}
       style={{ width, height, backgroundImage: `url(${getUiUrl(`button-${art}`)})`, ...style }}
       {...props}

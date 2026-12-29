@@ -510,6 +510,27 @@ describe('chooseBotAction', () => {
     expect(chooseBotAction({ ...state, boxes: [] }, terrain, level, steady).type).toBe('shoot');
   });
 
+  it('leaves a box for the teammate who plays next and has fewer items', () => {
+    const terrain = createTerrain(3000);
+    const state = startMatch(terrain, 1, 2, 1);
+    const act = (mateItems: string[]) => {
+      const characters = state.characters.map((c) => ({
+        ...c,
+        items: c.id === state.activeId ? ['nuclear', 'damage05', 'triple'] : mateItems,
+      }));
+      const boxes = [{ id: 1, x: 500, y: GROUND - 110 }];
+      return chooseBotAction(
+        { ...state, mode: 'item', characters, boxes },
+        terrain,
+        'hard',
+        // It uses none itself.
+        () => 1,
+      );
+    };
+    expect(act(['nuclear', 'damage05', 'triple'])).toEqual({ type: 'drop', slot: 1 });
+    expect(act([]).type).not.toBe('drop');
+  });
+
   it('goes for whom its character likes, even in a nightmare', () => {
     const terrain = createTerrain(3000);
     const state = startMatch(terrain, 1, 2);
@@ -530,6 +551,40 @@ describe('chooseBotAction', () => {
     });
     expect(hits).toEqual([['near'], ['weak']]);
   });
+
+  it('picks on the healthiest when it is cocky', () => {
+    const { terrain, state } = start({ weaponId: 'gun' });
+    const enemy = state.characters.find(({ id }) => id !== state.activeId);
+    if (!enemy) throw new Error('No enemy');
+    state.characters = [
+      ...state.characters.filter(({ id }) => id === state.activeId),
+      { ...enemy, id: 'weak', x: 800, health: 450 },
+      { ...enemy, id: 'healthy', x: 1700 },
+    ];
+    const action = chooseBotAction(state, terrain, 'normal', steady, 'cocky');
+    const { events } = expectOk(applyAction(state, terrain, action));
+    expect(events.flatMap((e) => (e.type === 'damage' ? [e.id] : []))).toEqual(['healthy']);
+  });
+
+  it.each(['normal', 'hard', 'nightmare'] as const)(
+    'fires high when pissed and low when direct, and hits, when %s',
+    (level) => {
+      const { terrain, state } = start({ weaponId: 'cannon' });
+      state.characters = state.characters.map((c) =>
+        c.id === state.activeId ? c : { ...c, x: 1100 },
+      );
+      const fire = (trait: 'pissed' | 'direct') => {
+        const from = { ...state, wind: -2 };
+        const copy = { ...terrain, cells: Uint8Array.from(terrain.cells) };
+        const action = chooseBotAction(from, terrain, level, steady, trait);
+        if (action.type !== 'shoot') throw new Error('No shot');
+        const { events } = expectOk(applyAction(from, copy, action));
+        expect(events.some(({ type }) => type === 'damage')).toBe(true);
+        return action.angle;
+      };
+      expect(fire('pissed')).toBeGreaterThan(fire('direct') + 15);
+    },
+  );
 
   it('knows what its weapon is good at, but not when it is easy', () => {
     const flight = (weaponId: string, level: 'easy' | 'hard') => {

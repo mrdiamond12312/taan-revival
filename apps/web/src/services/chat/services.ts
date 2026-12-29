@@ -27,7 +27,7 @@ export const useWhisper = () => {
   return {
     whisper,
     startWhisper: (to: string | undefined) => {
-      queryClient.setQueryData<TWhisper>(WHISPER_KEY, { isOn: true, to, startedAt: Date.now() });
+      queryClient.setQueryData<TWhisper>(WHISPER_KEY, { isOn: true, to });
     },
     stopWhisper: () => {
       queryClient.setQueryData<TWhisper>(WHISPER_KEY, (last) => last && { ...last, isOn: false });

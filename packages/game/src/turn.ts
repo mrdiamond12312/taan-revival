@@ -1,5 +1,5 @@
 import { moveGhosts } from './ghosts';
-import { addTurnBox, chargeForTurn, getGaugeItems } from './items';
+import { chargeForTurn, getGaugeItems } from './items';
 import { hasItems, type TMatchEvent, type TMatchState } from './match';
 import { INTRO } from './protocol';
 import { drawRandom } from './random';
@@ -66,6 +66,5 @@ export const startNextTurn = (state: TMatchState, at: number, events: TMatchEven
   state.activeId = next.id;
   state.turn++;
   state.wind = changeWind(state);
-  addTurnBox(state);
   events.push({ type: 'turn', at, activeId: next.id, wind: state.wind });
 };

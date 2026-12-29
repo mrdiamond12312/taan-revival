@@ -60,6 +60,31 @@
     /* Pulling down on a phone would load the page again. */
     overscroll-behavior: none;
   }
+  /* The original's scroll bar, for everything that scrolls. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-color: var(--color-ink) transparent;
+    }
+  }
+  ::-webkit-scrollbar {
+    width: 17px;
+    height: 17px;
+  }
+  ::-webkit-scrollbar-button:vertical:single-button {
+    height: 17px;
+  }
+  ::-webkit-scrollbar-button:vertical:single-button:decrement {
+    background-image: url('/assets/ui/scroll-up.webp');
+  }
+  ::-webkit-scrollbar-button:vertical:single-button:increment {
+    background-image: url('/assets/ui/scroll-down.webp');
+  }
+  ::-webkit-scrollbar-thumb {
+    min-width: 17px;
+    min-height: 17px;
+    border: 3px solid transparent;
+    border-image: url('/assets/ui/scroll-bar.webp') 3 fill;
+  }
 }
 
 /* Singed: a ragged brown that fades to both sides. */
@@ -280,7 +305,50 @@
     opacity: 0;
   }
 }
+/* On the minimap. The times are measured in videos of the original. */
+@utility minimap-me {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: minimap-me 0.4s linear infinite;
+}
+@utility minimap-missile {
+  stroke: #fff800;
+  animation: minimap-missile 0.15s step-end infinite;
+}
+@utility minimap-box {
+  stroke: #fdf939;
+  animation: minimap-box 0.5s linear infinite alternate;
+}
+@keyframes minimap-me {
+  from {
+    transform: scale(0.73);
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes minimap-missile {
+  0% {
+    stroke: #f00;
+  }
+  33.3% {
+    stroke: #000;
+  }
+  66.7% {
+    stroke: #fff800;
+  }
+}
+@keyframes minimap-box {
+  to {
+    stroke: #000;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .minimap-me,
+  .minimap-missile,
+  .minimap-box {
+    animation: none;
+  }
   .special-button[data-ready] {
     animation: none;
     background-position-y: 50%;
@@ -288,6 +356,17 @@
   .hud-light {
     display: none;
   }
+}
+
+/* Like the round dials of the original's lower panel, for what it has no picture of. */
+@utility dial {
+  border-radius: 50%;
+  background: rgb(52 66 58 / 55%);
+  box-shadow:
+    inset 0 0 0 2px #10140f,
+    inset 0 0 0 4px #e8ece8,
+    inset 0 0 0 5px #10140f,
+    inset 0 0 14px 6px rgb(0 0 0 / 35%);
 }
 
 /* Four pictures under each other: normal, under the mouse, pressed, disabled. */
@@ -311,32 +390,11 @@
   }
 }
 
-/* The original's scroll bar, whose track is part of the pictures of the screens. */
+/* A list whose scroll bar has its track in the picture of the screen. */
 @utility game-scroll {
   /* Without arrows while there is nothing to scroll, but never over the track in the picture. */
   overflow: hidden auto;
   scrollbar-gutter: stable;
-
-  @supports not selector(::-webkit-scrollbar) {
-    scrollbar-color: var(--color-ink) transparent;
-  }
-  &::-webkit-scrollbar {
-    width: 17px;
-  }
-  &::-webkit-scrollbar-button:single-button {
-    height: 17px;
-  }
-  &::-webkit-scrollbar-button:single-button:decrement {
-    background-image: url('/assets/ui/scroll-up.webp');
-  }
-  &::-webkit-scrollbar-button:single-button:increment {
-    background-image: url('/assets/ui/scroll-down.webp');
-  }
-  &::-webkit-scrollbar-thumb {
-    min-height: 17px;
-    border: 3px solid transparent;
-    border-image: url('/assets/ui/scroll-bar.webp') 3 fill;
-  }
 }
 
 /* The bar on the left of the chat in a match, whose picture has the arrows in it. */
@@ -354,6 +412,7 @@
   }
   &::-webkit-scrollbar-button:single-button {
     height: 19px;
+    background: none;
   }
   &::-webkit-scrollbar-thumb {
     min-height: 17px;

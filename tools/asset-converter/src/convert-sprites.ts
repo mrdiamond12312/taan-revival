@@ -80,6 +80,17 @@ const DRAWN_WEAPONS = ['boomerang', 'gravitydagger', 'marbles'];
 const UPGRADED = UPGRADES.filter((id) => !DRAWN_WEAPONS.includes(id));
 
 const EFFECTS = {
+  // By the `.xml` files in `fx_ui`, which name one of these for each kind of click.
+  'ui-click': 'fx_ui/click.wav',
+  // Tabs, weapons and other choices.
+  'ui-select': 'fx_ui/selectclick.wav',
+  // Rooms, maps and goods: `room_select` and `shop_list` are the same file.
+  'ui-list': 'fx_ui/map_select.wav',
+  // Putting on, taking off, throwing away, "no", and places of a room.
+  'ui-draw': 'fx_ui/itemdraw.wav',
+  'ui-open': 'fx_ui/openpopup.wav',
+  'ui-close': 'fx_ui/closepopup.wav',
+  'ui-team': 'fx_ui/teamselect.wav',
   'card-select': 'fx_ui/resultcard_select.wav',
   move: 'fx_ch/move.wav',
   gauge: 'fx_ch/gauge.wav',

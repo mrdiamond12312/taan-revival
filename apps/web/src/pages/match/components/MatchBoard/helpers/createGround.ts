@@ -1,8 +1,19 @@
 import { findSlope, type TCrater, type TTerrain } from '@taan/game';
-import { CanvasSource, Container, type Renderer, RenderTexture, Sprite, Texture } from 'pixi.js';
+import {
+  CanvasSource,
+  Container,
+  Rectangle,
+  type Renderer,
+  RenderTexture,
+  Sprite,
+  Texture,
+} from 'pixi.js';
 
 import type { TPoint } from '@/game/camera';
 import { digMask, type THoleArt } from '@/pages/match/components/MatchBoard/helpers/dig-mask';
+
+/** 30 %, measured on the minimap of the original. */
+const MINIMAP_TINT = 0x4d4d4d;
 
 const getKey = (crater: TCrater) => JSON.stringify(crater);
 
@@ -30,9 +41,11 @@ export const createGround = (
   layer.addChild(new Sprite(picture));
 
   let current = terrain;
+  let version = 0;
   const cut = new Set<string>();
   const reset = () => {
     current = { ...terrain, cells: terrain.cells.slice() };
+    version++;
     cut.clear();
     renderer.render({ container: art, target: picture, clear: true });
   };
@@ -41,6 +54,7 @@ export const createGround = (
   const dig = (crater: TCrater) => {
     if (cut.has(getKey(crater))) return;
     cut.add(getKey(crater));
+    version++;
     const mask = digMask(current, crater, holes.get(crater.art), terrain);
     if (!mask) return;
 
@@ -72,6 +86,24 @@ export const createGround = (
       const wanted = new Set(craters.map(getKey));
       if ([...cut].some((key) => !wanted.has(key))) reset();
       craters.forEach(dig);
+    },
+    /** Another one after each change. */
+    getVersion: () => version,
+    /** Fills the canvas with all of it, for the minimap. */
+    drawSmall: (canvas: HTMLCanvasElement) => {
+      const { width, height } = canvas;
+      const small = new Sprite(picture);
+      small.setSize(width, height);
+      small.tint = MINIMAP_TINT;
+      // The size of what is rendered counts only inside a parent, too.
+      const root = new Container();
+      root.addChild(small);
+      const frame = new Rectangle(0, 0, width, height);
+      const drawn = renderer.extract.canvas({ target: root, frame, resolution: 1 });
+      root.destroy({ children: true });
+      const context = canvas.getContext('2d');
+      context?.clearRect(0, 0, width, height);
+      context?.drawImage(drawn as HTMLCanvasElement, 0, 0);
     },
     destroy: () => {
       picture.destroy(true);

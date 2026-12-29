@@ -1,47 +1,34 @@
 import { t } from '@/helpers/translate';
+import DirectionPad from '@/pages/match/components/MatchBoard/components/DirectionPad';
 import HoldButton from '@/pages/match/components/MatchBoard/components/HoldButton';
-import type { TControl, TControls } from '@/pages/match/components/MatchBoard/helpers/controls';
+import type { TControls } from '@/pages/match/components/MatchBoard/helpers/controls';
 
-type TTouchControlsProps = { controls: TControls; isMyTurn: boolean };
-
-const ARROWS: { control: TControl; label: string; symbol: string }[] = [
-  { control: 'up', label: t('Aim higher'), symbol: '↑' },
-  { control: 'down', label: t('Aim lower'), symbol: '↓' },
-  { control: 'left', label: t('Walk left'), symbol: '←' },
-  { control: 'right', label: t('Walk right'), symbol: '→' },
-];
+type TTouchControlsProps = { controls: TControls; isMyTurn: boolean; canAim: boolean };
 
 /**
  * For screens without a keyboard. The original has nothing like it, so others never see it. As large
- * as fingers need, however small the screen is drawn: over its lower panel, or under it all on a
- * phone held upright. Gone while someone writes, whose chat it would cover.
+ * as fingers need, however small the screen is drawn; `placeControls` says how high. Gone while
+ * someone writes, whose chat it would cover.
  */
-const TouchControls: React.FC<TTouchControlsProps> = ({ controls, isMyTurn }) => {
-  const hold = (control: TControl, label: string, symbol: string, className: string) => (
+const TouchControls: React.FC<TTouchControlsProps> = ({ controls, isMyTurn, canAim }) => (
+  <div className="pointer-events-none absolute inset-x-3 bottom-(--touch-bottom) hidden items-end justify-between group-has-[form]/match:invisible pointer-coarse:flex">
+    <DirectionPad controls={controls} canAim={canAim} />
     <HoldButton
-      key={control}
-      label={label}
+      label={t('Hold to charge, let go to shoot')}
       isDisabled={!isMyTurn}
-      className={`pointer-events-auto ${className}`}
+      className="pointer-events-auto grid size-22 place-items-center"
       onPress={() => {
-        controls.press(control);
+        controls.press('fire');
       }}
       onRelease={() => {
-        controls.release(control);
+        controls.release('fire');
       }}
       onCancel={controls.cancel}
     >
-      {symbol}
+      {/* A glossy ball in the red of the original's round buttons. */}
+      <span className="size-14 rounded-full border-2 border-[#5a0f14] bg-[radial-gradient(circle_at_35%_25%,#ffd9d9,#ff6b6b_30%,#e0303c_70%)]" />
     </HoldButton>
-  );
-  return (
-    <div className="pointer-events-none absolute inset-x-2 bottom-[calc(136px*var(--ui-scale))] hidden items-end justify-between group-has-[form]/match:invisible pointer-coarse:flex portrait:bottom-4">
-      <div className="grid grid-cols-2 gap-1">
-        {ARROWS.map(({ control, label, symbol }) => hold(control, label, symbol, 'size-14'))}
-      </div>
-      {hold('fire', t('Hold to charge, let go to shoot'), '●', 'size-20 text-red-500')}
-    </div>
-  );
-};
+  </div>
+);
 
 export default TouchControls;

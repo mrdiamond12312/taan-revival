@@ -106,14 +106,23 @@ export class WardrobeService {
   }
 
   /** Once for each user. The clothes are a gift, whatever they cost: one of each type. */
-  async createCharacter(user: UserDto, { name, sex, outfit }: CreateCharacterDto): Promise<void> {
-    const items = (await this.listShop()).filter(({ id }) => outfit.includes(id));
-    if (items.length !== outfit.length) throw new NotFoundException('This is not for sale');
+  async createCharacter(
+    user: UserDto,
+    { name, sex, outfit, spare }: CreateCharacterDto,
+  ): Promise<void> {
+    const ids = [...outfit, ...spare];
+    const items = (await this.listShop()).filter(({ id }) => ids.includes(id));
+    if (items.length !== ids.length) throw new NotFoundException('This is not for sale');
     if (!items.every((item) => isFitting(item, sex))) throw new ForbiddenException(NOT_FITTING);
     if (new Set(items.map(({ type }) => type)).size !== items.length) {
       throw new BadRequestException('Only one of each kind');
     }
-    const outcome = await this.wardrobeRepository.createCharacter(user.id, { name, sex }, outfit);
+    const outcome = await this.wardrobeRepository.createCharacter(
+      user.id,
+      { name, sex },
+      outfit,
+      spare,
+    );
     if (outcome === 'taken') throw new ConflictException('Somebody else has this name');
     if (outcome === 'exists') throw new ConflictException('You have a character already');
   }

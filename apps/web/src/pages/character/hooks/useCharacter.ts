@@ -1,4 +1,12 @@
-import { CHARACTER_NAME, getSex, isFitting, PART, pickOutfit, putOn, type TSex } from '@taan/game';
+import {
+  CHARACTER_NAME,
+  getSex,
+  isFitting,
+  PART,
+  putOn,
+  suggestOutfit,
+  type TSex,
+} from '@taan/game';
 import { useState } from 'react';
 
 import { t } from '@/helpers/translate';
@@ -19,17 +27,21 @@ export const useCharacter = (profile: TProfile) => {
   const [sex, setSex] = useState<TSex>(getSex(id));
   /** What was chosen for each sex, so that looking at the other one loses nothing. */
   const [chosen, setChosen] = useState<Partial<Record<TSex, number[]>>>({});
+  /** The last one taken off of each type, for each sex: it goes into the bag. */
+  const [takenOff, setTakenOff] = useState<Partial<Record<TSex, number[]>>>({});
   const [part, setPart] = useState<number>(PART.hair);
 
-  // The first of the suggested look is the body.
-  const outfit = chosen[sex] ?? pickOutfit(id, outfits, [], sex).slice(1).map(Number);
+  const outfit = chosen[sex] ?? suggestOutfit(id, outfits, sex);
   const getChoices = (type: number) =>
     outfits.filter((item) => item.type === type && isFitting(item, sex));
   const getWorn = (type: number) => getChoices(type).find((item) => outfit.includes(item.id));
   const choose = (type: number, itemId: number | undefined) => {
     const item = getChoices(type).find((choice) => choice.id === itemId);
-    const wornId = getWorn(type)?.id;
-    const next = item ? putOn(outfit, item, outfits) : outfit.filter((worn) => worn !== wornId);
+    const worn = getWorn(type);
+    const next = item ? putOn(outfit, item, outfits) : outfit.filter((other) => other !== worn?.id);
+    if (!item && worn) {
+      setTakenOff({ ...takenOff, [sex]: putOn(takenOff[sex] ?? [], worn, outfits) });
+    }
     setChosen({ ...chosen, [sex]: next });
   };
 
@@ -66,7 +78,10 @@ export const useCharacter = (profile: TProfile) => {
         setIsNameWrong(true);
         return;
       }
-      create.mutate({ name: normalized, sex, outfit });
+      const spare = outfits
+        .filter((item) => takenOff[sex]?.includes(item.id) && !getWorn(item.type))
+        .map((item) => item.id);
+      create.mutate({ name: normalized, sex, outfit, spare });
     },
     logout: () => {
       logout.mutate();

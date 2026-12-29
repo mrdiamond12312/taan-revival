@@ -31,6 +31,34 @@ export const getSex = (playerId: string): TSex => (createRandom(playerId)() < 0.
 export const isFitting = (item: Pick<TOutfit, 'sex'>, sex: TSex | null): boolean =>
   item.sex === 0 || item.sex === sex;
 
+/** One of a type from the shop, or none when nothing fits. */
+const pickOne = (
+  outfits: readonly TOutfit[],
+  type: number,
+  sex: TSex,
+  random: () => number,
+): number[] => {
+  const choices = outfits.filter(
+    (o) => o.price !== undefined && o.type === type && isFitting(o, sex),
+  );
+  const chosen = choices[Math.floor(random() * choices.length)];
+  return chosen ? [chosen.id] : [];
+};
+
+/**
+ * What a new player starts with, by id: one of every kind, as each counts for the abilities of a
+ * set. No costume: it counts for none, and hides the others.
+ */
+export const suggestOutfit = (
+  playerId: string,
+  outfits: readonly TOutfit[],
+  sex: TSex,
+): number[] => {
+  const random = createRandom(playerId);
+  const types = [...ALWAYS, PART.head, ...CHANCES.map(([type]) => type)];
+  return types.flatMap((type) => pickOne(outfits, type, sex, random));
+};
+
 /**
  * What a player looks like, from the skin outwards: names of folders with outfits. Whoever wears
  * nothing of their own (`worn`, by id) has a look that is always the same, so nobody is naked;
@@ -45,13 +73,7 @@ export const pickOutfit = (
   const random = createRandom(playerId);
   const drawnSex = random() < 0.5 ? 1 : 2;
   const sex = chosenSex ?? drawnSex;
-  const pick = (type: number): string[] => {
-    const choices = outfits.filter(
-      (o) => o.price !== undefined && o.type === type && isFitting(o, sex),
-    );
-    const chosen = choices[Math.floor(random() * choices.length)];
-    return chosen ? [String(chosen.id)] : [];
-  };
+  const pick = (type: number): string[] => pickOne(outfits, type, sex, random).map(String);
   const extras = CHANCES.flatMap(([type, chance]) => (random() < chance ? pick(type) : []));
   const costume = random() < COSTUME_CHANCE ? pick(PART.costume) : [];
   const basics = [sex === 1 ? 'male' : 'female', ...ALWAYS.flatMap(pick)];
